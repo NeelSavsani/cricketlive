@@ -47,4 +47,14 @@ class ApiService {
 
   Future<Map<String, dynamic>> fetchMatches() async =>
       _jsonObject(await _client.fetchMatches(_apiKey));
+
+  Future<Map<String, dynamic>> fetchMatchInfo(String matchId) async {
+    final body = _jsonObject(
+      await _client.fetchMatchInfo(_apiKey, _host, matchId),
+    );
+    if (body['status'] != true) {
+      throw Exception(body['msg'] ?? 'Failed to load match info');
+    }
+    return _jsonObject(body['data']);
+  }
 }

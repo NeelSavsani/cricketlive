@@ -32,7 +32,7 @@ class NewsCategoryBadges extends StatelessWidget {
                 selected: selected == category,
                 onSelected: (_) => onSelected(category),
                 showCheckmark: false,
-                selectedColor: AppColors.result,
+                selectedColor: AppColors.appPrimary,
                 backgroundColor: Colors.white,
                 side: const BorderSide(color: AppColors.border),
                 labelStyle: TextStyle(

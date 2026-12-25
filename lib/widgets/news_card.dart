@@ -75,7 +75,7 @@ class NewsCard extends StatelessWidget {
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.result.withValues(alpha: 0.1),
+                        color: AppColors.appPrimary.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
@@ -83,7 +83,7 @@ class NewsCard extends StatelessWidget {
                         style: const TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.result,
+                          color: AppColors.appPrimary,
                         ),
                       ),
                     ),

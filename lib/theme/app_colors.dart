@@ -6,4 +6,5 @@ class AppColors {
   static const secondary = Color(0xFF777777);
   static const border = Color(0xFFD0D0D0);
   static const result = Color(0xFFD9535B);
+  static const appPrimary = Color(0xFF095843);
 }

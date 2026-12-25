@@ -10,6 +10,7 @@ import '../theme/app_spacing.dart';
 import '../widgets/bottom_menu.dart';
 import '../widgets/exit_confirmation_dialog.dart';
 import '../widgets/news_card.dart';
+import 'match_info_screen.dart';
 import 'view_all_updates_screen.dart';
 
 const double _carouselPageInset = 10;
@@ -183,7 +184,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       child: TabBar(
                         isScrollable: true,
                         tabAlignment: TabAlignment.start,
-                        labelColor: Colors.black,
+                        labelColor: AppColors.appPrimary,
                         unselectedLabelColor: AppColors.secondary,
                         labelStyle: const TextStyle(
                           fontSize: 14,
@@ -193,7 +194,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           fontSize: 14,
                           fontWeight: FontWeight.w400,
                         ),
-                        indicatorColor: Colors.black,
+                        indicatorColor: AppColors.appPrimary,
                         indicatorWeight: 4,
                         indicatorSize: TabBarIndicatorSize.label,
                         dividerColor: Colors.transparent,
@@ -441,6 +442,22 @@ class MatchCard extends StatelessWidget {
 
   const MatchCard({super.key, required this.match});
 
+  void _openMatch(BuildContext context, {int initialTab = 0}) {
+    final id = match['match_id']?.toString() ?? '';
+    if (id.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Match ID is unavailable.')));
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) =>
+            MatchInfoScreen(matchId: id, initialTab: initialTab),
+      ),
+    );
+  }
+
   String _text(dynamic value, [String fallback = '']) {
     return value?.toString() ?? fallback;
   }
@@ -615,164 +632,172 @@ class MatchCard extends StatelessWidget {
 
     final tossDecision = _tossDecision();
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: AppColors.border, width: 1),
-        borderRadius: BorderRadius.circular(13),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        series,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        '$matchNumber - $matchDate - $matchTime',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.secondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Icon(Icons.chevron_right, size: 27, color: Colors.black),
-              ],
-            ),
-          ),
-
-          // Team A
-          _buildTeamRow(
-            teamName: teamA,
-            score: teamAScore,
-            imageUrl: _text(match['team_a_img']),
-            isBatting: !hideScores && battingTeam == 'A',
-          ),
-
-          const SizedBox(height: 9),
-
-          // Team B
-          _buildTeamRow(
-            teamName: teamB,
-            score: teamBScore,
-            imageUrl: _text(match['team_b_img']),
-            isBatting: !hideScores && battingTeam == 'B',
-          ),
-
-          const SizedBox(height: 12),
-
-          // Match schedule, countdown, toss or result
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: showCountdown && tossDecision.isNotEmpty
-                ? Text(
-                    tossDecision,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.result,
-                    ),
-                  )
-                : showCountdown
-                ? CountdownText(targetTime: matchDateTime!)
-                : showDaysSchedule
-                ? Text(
-                    _getScheduleText(matchDateTime!, context),
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: Colors.red,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  )
-                : Text(
-                    isLive ? 'Match in progress' : result,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: AppColors.result,
-                    ),
-                  ),
-          ),
-
-          const SizedBox(height: 7),
-
-          const Divider(height: 1, thickness: 0.8, color: AppColors.border),
-
-          SizedBox(
-            height: 34,
-            child: Row(
-              children: [
-                if (isLive)
-                  Container(
-                    margin: const EdgeInsets.only(left: 12),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.result,
-                      borderRadius: BorderRadius.circular(5),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _openMatch(context),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border.all(color: AppColors.border, width: 1),
+          borderRadius: BorderRadius.circular(13),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(Icons.circle, color: Colors.white, size: 7),
-                        SizedBox(width: 5),
                         Text(
-                          'LIVE',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
+                          series,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '$matchNumber - $matchDate - $matchTime',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.secondary,
                           ),
                         ),
                       ],
                     ),
                   ),
-
-                const Spacer(),
-
-                TextButton(
-                  onPressed: () {},
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.secondary,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  const Icon(
+                    Icons.chevron_right,
+                    size: 27,
+                    color: Colors.black,
                   ),
-                  child: const Text(
-                    'POINTS TABLE',
-                    style: TextStyle(fontSize: 10),
-                  ),
-                ),
-
-                TextButton(
-                  onPressed: () {},
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.secondary,
-                    padding: const EdgeInsets.only(left: 5, right: 12),
-                  ),
-                  child: const Text(
-                    'SCORE CARD',
-                    style: TextStyle(fontSize: 10),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+
+            // Team A
+            _buildTeamRow(
+              teamName: teamA,
+              score: teamAScore,
+              imageUrl: _text(match['team_a_img']),
+              isBatting: !hideScores && battingTeam == 'A',
+            ),
+
+            const SizedBox(height: 9),
+
+            // Team B
+            _buildTeamRow(
+              teamName: teamB,
+              score: teamBScore,
+              imageUrl: _text(match['team_b_img']),
+              isBatting: !hideScores && battingTeam == 'B',
+            ),
+
+            const SizedBox(height: 12),
+
+            // Match schedule, countdown, toss or result
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: showCountdown && tossDecision.isNotEmpty
+                  ? Text(
+                      tossDecision,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.result,
+                      ),
+                    )
+                  : showCountdown
+                  ? CountdownText(targetTime: matchDateTime!)
+                  : showDaysSchedule
+                  ? Text(
+                      _getScheduleText(matchDateTime!, context),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.red,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    )
+                  : Text(
+                      isLive ? 'Match in progress' : result,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.result,
+                      ),
+                    ),
+            ),
+
+            const SizedBox(height: 7),
+
+            const Divider(height: 1, thickness: 0.8, color: AppColors.border),
+
+            SizedBox(
+              height: 34,
+              child: Row(
+                children: [
+                  if (isLive)
+                    Container(
+                      margin: const EdgeInsets.only(left: 12),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.result,
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.circle, color: Colors.white, size: 7),
+                          SizedBox(width: 5),
+                          Text(
+                            'LIVE',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                  const Spacer(),
+
+                  TextButton(
+                    onPressed: () => _openMatch(context, initialTab: 4),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.secondary,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                    ),
+                    child: const Text(
+                      'POINTS TABLE',
+                      style: TextStyle(fontSize: 10),
+                    ),
+                  ),
+
+                  TextButton(
+                    onPressed: () => _openMatch(context, initialTab: 3),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.secondary,
+                      padding: const EdgeInsets.only(left: 5, right: 12),
+                    ),
+                    child: const Text(
+                      'SCORE CARD',
+                      style: TextStyle(fontSize: 10),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -881,7 +906,7 @@ class _CountdownTextState extends State<CountdownText> {
     if (remaining.inSeconds <= 0) {
       return const Text(
         'Match starting...',
-        style: TextStyle(fontSize: 12, color: AppColors.result),
+        style: TextStyle(fontSize: 12, color: AppColors.appPrimary),
       );
     }
 
@@ -898,7 +923,7 @@ class _CountdownTextState extends State<CountdownText> {
       'Starting in: $countdown',
       style: const TextStyle(
         fontSize: 12,
-        color: AppColors.primary,
+        color: AppColors.appPrimary,
         fontWeight: FontWeight.w500,
       ),
     );

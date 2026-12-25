@@ -42,7 +42,7 @@ class BottomMenu extends StatelessWidget {
       child: BottomNavigationBar(
         type: BottomNavigationBarType.fixed,
         backgroundColor: Colors.white,
-        selectedItemColor: AppColors.result,
+        selectedItemColor: AppColors.appPrimary,
         unselectedItemColor: AppColors.secondary,
         selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600),
         currentIndex: currentIndex,
@@ -55,7 +55,7 @@ class BottomMenu extends StatelessWidget {
               width: 24,
               height: 24,
               colorFilter: ColorFilter.mode(
-                isSelected ? AppColors.result : AppColors.secondary,
+                isSelected ? AppColors.appPrimary : AppColors.secondary,
                 BlendMode.srcIn,
               ),
             ),

@@ -37,7 +37,11 @@ void main() {
     response = {
       'status': true,
       'data': [
-        {'news_id': 12, 'title': 'Headline', 'content': ['<p>Article</p>']},
+        {
+          'news_id': 12,
+          'title': 'Headline',
+          'content': ['<p>Article</p>'],
+        },
       ],
     };
     final news = await service.fetchNews();
@@ -52,5 +56,19 @@ void main() {
     await expectLater(service.fetchMatches(), throwsFormatException);
     response = {'status': false, 'msg': 'Unavailable'};
     await expectLater(service.fetchNews(), throwsException);
+  });
+
+  test('fetches match info with a URL-encoded match ID', () async {
+    response = {
+      'status': true,
+      'data': {'series': 'Tour', 'venue': 'Ground'},
+    };
+    final match = await service.fetchMatchInfo('16013');
+    expect(match['series'], 'Tour');
+    expect(request.method, 'POST');
+    expect(request.uri.path, startsWith('/apiv3/matchInfo/'));
+    expect(request.headers['Host'], 'api.latiyalinfotech.com');
+    expect(request.contentType, 'application/x-www-form-urlencoded');
+    expect(request.data, {'match_id': '16013'});
   });
 }
