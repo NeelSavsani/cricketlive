@@ -10,8 +10,14 @@ typedef NewsFeed = ({List<NewsModel> news, bool isLoading, bool hasError});
 class NewsList extends StatelessWidget {
   final NewsFeed feed;
   final Future<void> Function() onRefresh;
+  final bool showCategoryBadges;
 
-  const NewsList({super.key, required this.feed, required this.onRefresh});
+  const NewsList({
+    super.key,
+    required this.feed,
+    required this.onRefresh,
+    this.showCategoryBadges = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +41,8 @@ class NewsList extends StatelessWidget {
                 style: const TextStyle(color: AppColors.secondary),
               )
           else
-            for (final item in feed.news) NewsCard(news: item),
+            for (final item in feed.news)
+              NewsCard(news: item, showCategoryBadge: showCategoryBadges),
         ],
       ),
     );

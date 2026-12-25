@@ -137,13 +137,23 @@ class NewsDetailScreen extends StatelessWidget {
 
   Widget _circleButton(IconData icon, String label, VoidCallback onPressed) {
     return Material(
-      color: Colors.white,
+      color: Colors.white.withValues(alpha: 0.5),
       shape: const CircleBorder(),
       child: IconButton(
         onPressed: onPressed,
         tooltip: label,
+        iconSize: 20, // Controls the size of the icon itself (default is 24)
+        padding: EdgeInsets.zero, // Removes default 8.0 padding
+        constraints: const BoxConstraints(
+          minWidth: 36,  // Controls the overall width of the circle
+          minHeight: 36, // Controls the overall height of the circle
+        ),
+        style: IconButton.styleFrom(
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap, // Prevents invisible extra margin
+        ),
         icon: Icon(icon, color: AppColors.primary),
       ),
     );
   }
+
 }

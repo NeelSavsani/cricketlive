@@ -1,13 +1,19 @@
 import 'package:flutter/material.dart';
 
+import '../models/news_category.dart';
 import '../models/news_model.dart';
 import '../screens/news_detail_screen.dart';
 import '../theme/app_colors.dart';
 
 class NewsCard extends StatelessWidget {
   final NewsModel news;
+  final bool showCategoryBadge;
 
-  const NewsCard({super.key, required this.news});
+  const NewsCard({
+    super.key,
+    required this.news,
+    this.showCategoryBadge = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -27,8 +33,13 @@ class NewsCard extends StatelessWidget {
       ),
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.only(left: 10, right: 10, top: 10, bottom: 10),
-        constraints: const BoxConstraints(minHeight: 90),
+        padding: const EdgeInsets.only(
+          left: 10,
+          right: 10,
+          top: 10,
+          bottom: 10,
+        ),
+        constraints: const BoxConstraints(minHeight: 100),
         decoration: BoxDecoration(
           color: Colors.white,
           border: Border.all(color: AppColors.border),
@@ -39,8 +50,8 @@ class NewsCard extends StatelessWidget {
             ClipRRect(
               borderRadius: BorderRadius.circular(5),
               child: SizedBox(
-                width: 80,
-                height: 80,
+                width: 90,
+                height: 90,
                 child: news.image.isEmpty
                     ? imagePlaceholder()
                     : Image.network(
@@ -57,6 +68,27 @@ class NewsCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (showCategoryBadge) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.result.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        NewsCategory.forArticle(news).articleLabel.toUpperCase(),
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.result,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                  ],
                   Text(
                     news.title,
                     maxLines: 2,

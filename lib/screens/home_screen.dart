@@ -26,12 +26,13 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _selectedDestination = 0;
-  late Future<Map<String, dynamic>> matchesFuture;
+  Map<String, dynamic>? _matchesData;
+  bool _matchesError = false;
+  bool _initialLoading = true;
   Future<Map<String, dynamic>>? _fetchInFlight;
   Timer? _refreshTimer;
   Timer? _newsTimer;
   List<NewsModel> _news = const [];
-  bool _newsLoading = true;
   bool _newsError = false;
   bool _newsRefreshing = false;
   bool _refreshing = false;
@@ -41,8 +42,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    matchesFuture = _fetchMatches();
-    refreshNews();
+    _loadInitialData();
     _newsTimer = Timer.periodic(
       const Duration(seconds: 60),
       (_) => refreshNews(),
@@ -51,6 +51,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       const Duration(seconds: 2),
       (_) => refreshMatches(),
     );
+  }
+
+  Future<void> _loadInitialData() async {
+    await Future.wait([refreshMatches(), refreshNews()]);
+    if (mounted) setState(() => _initialLoading = false);
   }
 
   Future<Map<String, dynamic>> _fetchMatches() {
@@ -71,10 +76,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final data = await _fetchMatches();
       if (!mounted) return;
       setState(() {
-        matchesFuture = Future.value(data);
+        _matchesData = data;
+        _matchesError = false;
       });
     } catch (error) {
       // Keep the last successful scores visible and retry on the next tick.
+      if (mounted && _matchesData == null) {
+        setState(() => _matchesError = true);
+      }
       debugPrint('Unable to refresh matches: $error');
     } finally {
       _refreshing = false;
@@ -89,13 +98,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() {
         _news = news;
-        _newsLoading = false;
         _newsError = false;
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _newsLoading = false;
         _newsError = true;
       });
       debugPrint('Unable to refresh news: $error');
@@ -165,6 +172,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
           body: _selectedDestination != 0
               ? Center(child: Text(BottomMenu.labels[_selectedDestination]))
+              : _initialLoading
+              ? const Center(child: CircularProgressIndicator())
               : Column(
                   children: [
                     Container(
@@ -194,54 +203,35 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         ],
                       ),
                     ),
-                    Expanded(
-                      child: FutureBuilder<Map<String, dynamic>>(
-                        future: matchesFuture,
-                        builder: (context, snapshot) {
-                          final data = snapshot.data;
-                          final List matches = data?['data'] is List
-                              ? data!['data'] as List
-                              : [];
-                          final Widget? matchStatus =
-                              !snapshot.hasData &&
-                                  snapshot.connectionState ==
-                                      ConnectionState.waiting
-                              ? const Center(child: CircularProgressIndicator())
-                              : snapshot.hasError
-                              ? const Text(
-                                  'Unable to load matches.',
-                                  style: TextStyle(color: AppColors.secondary),
-                                )
-                              : null;
-
-                          return TabBarView(
-                            children: [
-                              _buildMatchList(
-                                matches,
-                                showNews: true,
-                                status: matchStatus,
-                              ),
-                              _buildMatchList(
-                                matches.where((match) {
-                                  final status =
-                                      match['match_status']
-                                          ?.toString()
-                                          .toLowerCase() ??
-                                      '';
-                                  return status == 'live' ||
-                                      status.contains('live');
-                                }).toList(),
-                                status: matchStatus,
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
+                    Expanded(child: _buildMatchTabs()),
                   ],
                 ),
         ),
       ),
+    );
+  }
+
+  Widget _buildMatchTabs() {
+    final data = _matchesData?['data'];
+    final List matches = data is List ? data : [];
+    final Widget? status = _matchesError && _matchesData == null
+        ? const Text(
+            'Unable to load matches.',
+            style: TextStyle(color: AppColors.secondary),
+          )
+        : null;
+    return TabBarView(
+      children: [
+        _buildMatchList(matches, showNews: true, status: status),
+        _buildMatchList(
+          matches.where((match) {
+            final matchStatus =
+                match['match_status']?.toString().toLowerCase() ?? '';
+            return matchStatus.contains('live');
+          }).toList(),
+          status: status,
+        ),
+      ],
     );
   }
 
@@ -344,18 +334,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   List<Widget> _newsCards(Iterable<NewsModel> news) {
     if (news.isEmpty) {
       return [
-        if (_newsLoading)
-          const Center(child: CircularProgressIndicator())
-        else
-          Text(
-            _newsError
-                ? 'Unable to load news. Pull to refresh.'
-                : 'No news available',
-            style: const TextStyle(color: AppColors.secondary),
-          ),
+        Text(
+          _newsError
+              ? 'Unable to load news. Pull to refresh.'
+              : 'No news available',
+          style: const TextStyle(color: AppColors.secondary),
+        ),
       ];
     }
-    return news.map((item) => NewsCard(news: item)).toList();
+    return news
+        .map((item) => NewsCard(news: item, showCategoryBadge: true))
+        .toList();
   }
 }
 

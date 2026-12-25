@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../models/news_category.dart';
 import '../services/api_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/news_category_badges.dart';
@@ -86,7 +87,11 @@ class _ViewAllUpdatesScreenState extends State<ViewAllUpdatesScreen>
             onSelected: (category) => setState(() => _category = category),
           ),
           Expanded(
-            child: NewsList(feed: filteredFeed, onRefresh: _refreshNews),
+            child: NewsList(
+              feed: filteredFeed,
+              onRefresh: _refreshNews,
+              showCategoryBadges: true,
+            ),
           ),
         ],
       ),
