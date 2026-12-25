@@ -21,6 +21,8 @@ class MatchInfoScreen extends StatefulWidget {
 
 class _MatchInfoScreenState extends State<MatchInfoScreen> {
   Map<String, dynamic>? _match;
+  String _venueImage = '';
+  bool _venueLoading = false;
   bool _loading = true;
   bool _fetching = false;
 
@@ -39,7 +41,43 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
       setState(() {
         _match = match;
         _loading = false;
+        _venueLoading = true;
       });
+      final venueId = match['venue_id']?.toString() ?? '';
+      if (venueId.isNotEmpty) {
+        try {
+          final venue = await ApiService().fetchVenueDetail(venueId);
+          const imageKeys = [
+            'venue_img',
+            'venue_image',
+            'venue_photo',
+            'image_url',
+            'image',
+            'photo',
+            'img',
+          ];
+          final imageValue = imageKeys
+              .map((key) => venue[key]?.toString().trim() ?? '')
+              .firstWhere((value) => value.isNotEmpty, orElse: () => '');
+          if (mounted) {
+            setState(() {
+              _venueImage = imageValue.startsWith('http')
+                  ? imageValue
+                  : imageValue.startsWith('/')
+                  ? 'https://admin.latiyalinfotech.com$imageValue'
+                  : imageValue.isNotEmpty
+                  ? 'https://admin.latiyalinfotech.com/$imageValue'
+                  : '';
+              _venueLoading = false;
+            });
+          }
+        } catch (error) {
+          if (mounted) setState(() => _venueLoading = false);
+          debugPrint('Unable to load venue image: $error');
+        }
+      } else if (mounted) {
+        setState(() => _venueLoading = false);
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -148,8 +186,8 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
         ? null
         : box.localToGlobal(Offset.zero) & box.size;
     final text =
-        '${_text('team_a')} vs ${_text('team_b')}\n'
-        '${_text('series')}\n$_date\n${_text('venue')}';
+        '${_text('team_a')} vs ${_text('team_b')}\n\n'
+        '${_text('series')}\n\n$_date\n\n${_text('venue')}';
     try {
       await SharePlus.instance.share(
         ShareParams(text: text, sharePositionOrigin: origin),
@@ -243,7 +281,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                       Tab(text: 'COMMENTARY'),
                       Tab(text: 'SCORE CARD'),
                       Tab(text: 'POINTS TABLE'),
-                      Tab(text: 'ODDS HISTORY',)
+                      Tab(text: 'ODDS HISTORY'),
                     ],
                   ),
                   Expanded(
@@ -303,7 +341,11 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
             ),
             child: Text(
               _date,
-              style: const TextStyle(fontSize: 14, color: AppColors.appPrimary, fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                fontSize: 14,
+                color: AppColors.appPrimary,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],
@@ -408,6 +450,58 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                 ),
               ],
             ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        const Text(
+          'Venue Guide',
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            color: AppColors.primary,
+          ),
+        ),
+        const SizedBox(height: 12),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: SizedBox(
+            height: 220,
+            width: double.infinity,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (_venueImage.isNotEmpty)
+                  Image.network(
+                    _venueImage,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) =>
+                        const ColoredBox(color: Color(0xFFD6D6D6)),
+                  )
+                else
+                  const ColoredBox(color: Color(0xFFD6D6D6)),
+                if (_venueLoading)
+                  const Center(child: CircularProgressIndicator()),
+                Positioned(
+                  left: 16,
+                  right: 12,
+                  bottom: 12,
+                  child: Text(
+                    [
+                      _text('venue'),
+                      _text('place'),
+                    ].where((value) => value.isNotEmpty).join(', '),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ],

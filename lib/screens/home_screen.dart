@@ -748,7 +748,7 @@ class MatchCard extends StatelessWidget {
                         vertical: 5,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.result,
+                        color: AppColors.appPrimary.withValues(alpha: 0.3),
                         borderRadius: BorderRadius.circular(5),
                       ),
                       child: const Row(
@@ -759,7 +759,7 @@ class MatchCard extends StatelessWidget {
                           Text(
                             'LIVE',
                             style: TextStyle(
-                              color: Colors.white,
+                              color: AppColors.appPrimary,
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
                             ),
