@@ -31,29 +31,38 @@ class BottomMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BottomNavigationBar(
-      type: BottomNavigationBarType.fixed,
-      backgroundColor: Colors.white,
-      selectedItemColor: AppColors.result,
-      unselectedItemColor: AppColors.secondary,
-      selectedLabelStyle: const TextStyle(fontWeight: FontWeight.bold),
-      currentIndex: currentIndex,
-      onTap: onTap,
-      items: List.generate(labels.length, (index) {
-        final isSelected = index == currentIndex;
-        return BottomNavigationBarItem(
-          icon: SvgPicture.asset(
-            isSelected ? _filledIcons[index] : _outlineIcons[index],
-            width: 24,
-            height: 24,
-            colorFilter: ColorFilter.mode(
-              isSelected ? AppColors.result : AppColors.secondary,
-              BlendMode.srcIn,
+    return Theme(
+      data: Theme.of(context).copyWith(
+        splashFactory: NoSplash.splashFactory,
+        splashColor: Colors.transparent,
+        highlightColor: Colors.transparent,
+        hoverColor: Colors.transparent,
+        focusColor: Colors.transparent,
+      ),
+      child: BottomNavigationBar(
+        type: BottomNavigationBarType.fixed,
+        backgroundColor: Colors.white,
+        selectedItemColor: AppColors.result,
+        unselectedItemColor: AppColors.secondary,
+        selectedLabelStyle: const TextStyle(fontWeight: FontWeight.bold),
+        currentIndex: currentIndex,
+        onTap: onTap,
+        items: List.generate(labels.length, (index) {
+          final isSelected = index == currentIndex;
+          return BottomNavigationBarItem(
+            icon: SvgPicture.asset(
+              isSelected ? _filledIcons[index] : _outlineIcons[index],
+              width: 24,
+              height: 24,
+              colorFilter: ColorFilter.mode(
+                isSelected ? AppColors.result : AppColors.secondary,
+                BlendMode.srcIn,
+              ),
             ),
-          ),
-          label: labels[index],
-        );
-      }),
+            label: labels[index],
+          );
+        }),
+      ),
     );
   }
 }
