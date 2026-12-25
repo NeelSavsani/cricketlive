@@ -1,0 +1,18 @@
+import 'package:dio/dio.dart';
+import 'package:retrofit/retrofit.dart';
+
+part 'cricket_api.g.dart';
+
+@RestApi(baseUrl: 'https://api.latiyalinfotech.com/apiv3/')
+abstract class CricketApi {
+  factory CricketApi(Dio dio, {String? baseUrl}) = _CricketApi;
+
+  @GET('homeList/{key}')
+  Future<dynamic> fetchMatches(@Path('key') String key);
+
+  @GET('news/{key}')
+  Future<dynamic> fetchNews(
+    @Path('key') String key,
+    @Query('Host') String host,
+  );
+}

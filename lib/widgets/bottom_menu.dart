@@ -44,7 +44,7 @@ class BottomMenu extends StatelessWidget {
         backgroundColor: Colors.white,
         selectedItemColor: AppColors.result,
         unselectedItemColor: AppColors.secondary,
-        selectedLabelStyle: const TextStyle(fontWeight: FontWeight.bold),
+        selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600),
         currentIndex: currentIndex,
         onTap: onTap,
         items: List.generate(labels.length, (index) {

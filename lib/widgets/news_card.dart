@@ -27,7 +27,7 @@ class NewsCard extends StatelessWidget {
       ),
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(13),
+        padding: const EdgeInsets.only(left: 10, right: 10, top: 10, bottom: 10),
         constraints: const BoxConstraints(minHeight: 90),
         decoration: BoxDecoration(
           color: Colors.white,
@@ -39,8 +39,8 @@ class NewsCard extends StatelessWidget {
             ClipRRect(
               borderRadius: BorderRadius.circular(5),
               child: SizedBox(
-                width: 70,
-                height: 70,
+                width: 80,
+                height: 80,
                 child: news.image.isEmpty
                     ? imagePlaceholder()
                     : Image.network(
@@ -51,7 +51,7 @@ class NewsCard extends StatelessWidget {
                       ),
               ),
             ),
-            const SizedBox(width: 15),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

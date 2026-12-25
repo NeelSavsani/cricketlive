@@ -1,4 +1,4 @@
-package com.example.cricketlive
+package com.neelsavsani.cricketlive
 
 import io.flutter.embedding.android.FlutterActivity
 

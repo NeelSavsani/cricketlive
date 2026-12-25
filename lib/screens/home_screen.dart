@@ -10,9 +10,12 @@ import '../theme/app_spacing.dart';
 import '../widgets/bottom_menu.dart';
 import '../widgets/exit_confirmation_dialog.dart';
 import '../widgets/news_card.dart';
-import 'updates_screen.dart';
+import 'view_all_updates_screen.dart';
 
 const double _carouselPageInset = 10;
+const double _matchListTopPadding = 18;
+const double _matchListBottomPadding = 20;
+const double _matchCarouselHeight = 205;
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -29,8 +32,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Timer? _newsTimer;
   List<NewsModel> _news = const [];
   bool _newsLoading = true;
-  bool _newsRefreshing = false;
   bool _newsError = false;
+  bool _newsRefreshing = false;
   bool _refreshing = false;
   bool _showingExitDialog = false;
 
@@ -161,16 +164,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             onTap: (index) => setState(() => _selectedDestination = index),
           ),
           body: _selectedDestination != 0
-              ? _selectedDestination == 3
-                    ? UpdatesScreen(
-                        news: _news,
-                        isLoading: _newsLoading,
-                        hasError: _newsError,
-                        onRefresh: refreshNews,
-                      )
-                    : Center(
-                        child: Text(BottomMenu.labels[_selectedDestination]),
-                      )
+              ? Center(child: Text(BottomMenu.labels[_selectedDestination]))
               : Column(
                   children: [
                     Container(
@@ -261,74 +255,88 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         await refreshMatches();
         if (showNews) await refreshNews();
       },
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.screenHorizontal - _carouselPageInset,
-          18,
-          AppSpacing.screenHorizontal - _carouselPageInset,
-          20,
-        ),
-        children: [
-          if (status != null)
-            status
-          else if (matches.isEmpty)
-            const Center(
-              child: Text(
-                'No matches available',
-                style: TextStyle(color: AppColors.secondary),
-              ),
-            )
-          else
-            MatchCarousel(key: ValueKey(matches.length), matches: matches),
-          if (showNews) ...[
-            const SizedBox(height: 24),
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: _carouselPageInset,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'LATEST UPDATES',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () =>
-                            setState(() => _selectedDestination = 3),
-                        style: TextButton.styleFrom(
-                          foregroundColor: AppColors.secondary,
-                          minimumSize: Size.zero,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 4,
-                          ),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text('VIEW ALL', style: TextStyle(fontSize: 12)),
-                            Icon(Icons.chevron_right, size: 18),
-                          ],
-                        ),
-                      ),
-                    ],
+      child: LayoutBuilder(
+        builder: (context, constraints) => ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.screenHorizontal - _carouselPageInset,
+            _matchListTopPadding,
+            AppSpacing.screenHorizontal - _carouselPageInset,
+            _matchListBottomPadding,
+          ),
+          children: [
+            if (status != null)
+              status
+            else if (matches.isEmpty)
+              SizedBox(
+                height: showNews
+                    ? _matchCarouselHeight
+                    : (constraints.maxHeight -
+                              _matchListTopPadding -
+                              _matchListBottomPadding)
+                          .clamp(0.0, double.infinity),
+                child: const Center(
+                  child: Text(
+                    'No matches available',
+                    style: TextStyle(color: AppColors.secondary),
                   ),
-                  ..._newsCards(_news.take(5)),
-                ],
+                ),
+              )
+            else
+              MatchCarousel(key: ValueKey(matches.length), matches: matches),
+            if (showNews) ...[
+              const SizedBox(height: 24),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: _carouselPageInset,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'LATEST UPDATES',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (context) =>
+                                  const ViewAllUpdatesScreen(),
+                            ),
+                          ),
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppColors.secondary,
+                            minimumSize: Size.zero,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 4,
+                            ),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text('VIEW ALL', style: TextStyle(fontSize: 12)),
+                              Icon(Icons.chevron_right, size: 18),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    ..._newsCards(_news.take(5)),
+                  ],
+                ),
               ),
-            ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

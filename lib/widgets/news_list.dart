@@ -3,21 +3,15 @@ import 'package:flutter/material.dart';
 import '../models/news_model.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
-import '../widgets/news_card.dart';
+import 'news_card.dart';
 
-class UpdatesScreen extends StatelessWidget {
-  final List<NewsModel> news;
-  final bool isLoading;
-  final bool hasError;
+typedef NewsFeed = ({List<NewsModel> news, bool isLoading, bool hasError});
+
+class NewsList extends StatelessWidget {
+  final NewsFeed feed;
   final Future<void> Function() onRefresh;
 
-  const UpdatesScreen({
-    super.key,
-    required this.news,
-    required this.isLoading,
-    required this.hasError,
-    required this.onRefresh,
-  });
+  const NewsList({super.key, required this.feed, required this.onRefresh});
 
   @override
   Widget build(BuildContext context) {
@@ -30,18 +24,18 @@ class UpdatesScreen extends StatelessWidget {
           vertical: 12,
         ),
         children: [
-          if (news.isEmpty)
-            if (isLoading)
+          if (feed.news.isEmpty)
+            if (feed.isLoading)
               const Center(child: CircularProgressIndicator())
             else
               Text(
-                hasError
+                feed.hasError
                     ? 'Unable to load news. Pull to refresh.'
                     : 'No news available',
                 style: const TextStyle(color: AppColors.secondary),
               )
           else
-            for (final item in news) NewsCard(news: item),
+            for (final item in feed.news) NewsCard(news: item),
         ],
       ),
     );
