@@ -1,20 +1,13 @@
 
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'services/api_service.dart';
+import 'theme/app_colors.dart';
+import 'widgets/bottom_menu.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const MyApp());
-}
-
-class AppColors {
-  static const background = Color(0xFFF5F5F5);
-  static const primary = Color(0xFF171717);
-  static const secondary = Color(0xFF777777);
-  static const border = Color(0xFFD0D0D0);
-  static const result = Color(0xFFD9535B);
 }
 
 class MyApp extends StatelessWidget {
@@ -43,14 +36,6 @@ class MainScreen extends StatefulWidget {
 }
 
 class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
-  static const _navigationLabels = ['Home', 'Matches', 'Contest', 'Updates', 'More'];
-  static const _navigationIcons = [
-    'assets/icons/home_outline.svg',
-    'assets/icons/matches_outline.svg',
-    'assets/icons/contest_outline.svg',
-    'assets/icons/updates_outline.svg',
-    'assets/icons/more_outline.svg',
-  ];
   int _selectedDestination = 0;
   late Future<Map<String, dynamic>> matchesFuture;
   Future<Map<String, dynamic>>? _fetchInFlight;
@@ -124,7 +109,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
           title: Text(
             _selectedDestination == 0
                 ? 'CRICKET LIVE'
-                : _navigationLabels[_selectedDestination],
+                : BottomMenu.labels[_selectedDestination],
             style: const TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w800,
@@ -133,30 +118,12 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
             ),
           ),
         ),
-        bottomNavigationBar: BottomNavigationBar(
-          type: BottomNavigationBarType.fixed,
-          backgroundColor: Colors.white,
-          selectedItemColor: AppColors.secondary,
-          unselectedItemColor: AppColors.secondary,
+        bottomNavigationBar: BottomMenu(
           currentIndex: _selectedDestination,
           onTap: (index) => setState(() => _selectedDestination = index),
-          items: List.generate(_navigationLabels.length, (index) {
-            return BottomNavigationBarItem(
-              icon: SvgPicture.asset(
-                _navigationIcons[index],
-                width: 24,
-                height: 24,
-                colorFilter: const ColorFilter.mode(
-                  AppColors.secondary,
-                  BlendMode.srcIn,
-                ),
-              ),
-              label: _navigationLabels[index],
-            );
-          }),
         ),
         body: _selectedDestination != 0
-            ? Center(child: Text(_navigationLabels[_selectedDestination]))
+            ? Center(child: Text(BottomMenu.labels[_selectedDestination]))
             : Column(
           children: [
             Container(
@@ -327,7 +294,6 @@ class _MatchCarouselState extends State<MatchCarousel> {
             },
           ),
         ),
-        const SizedBox(height: 2),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
