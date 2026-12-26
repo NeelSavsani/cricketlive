@@ -19,7 +19,7 @@ class NewsCategoryBadges extends StatelessWidget {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.screenHorizontal,
+        horizontal: AppSpacing.screenHorizontal-8,
         vertical: 8,
       ),
       child: Row(

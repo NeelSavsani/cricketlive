@@ -676,7 +676,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                         child: TabBar(
                         isScrollable: true,
                         tabAlignment: TabAlignment.start,
-                        labelPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.screenHorizontal),
+                        labelPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.screenHorizontal-8),
                         indicatorPadding: EdgeInsets.zero,
                         labelColor: AppColors.primary,
                         unselectedLabelColor: AppColors.secondary,

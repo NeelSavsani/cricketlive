@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../models/news_model.dart';
 import '../services/api_service.dart';
@@ -709,6 +710,20 @@ class MatchCard extends StatelessWidget {
     return '$teamName opted to $choice';
   }
 
+  String get _tossIconAsset {
+    final choice = [
+      match['toss_result'],
+      match['toss_decision'],
+      match['toss_choice'],
+      match['toss'],
+    ].map((value) => _text(value).toLowerCase()).join(' ');
+    if (choice.contains('bowl') || choice.contains('field')) {
+      return 'assets/icons/ball.svg';
+    }
+    if (choice.contains('bat')) return 'assets/icons/bat.svg';
+    return '';
+  }
+
   String _firstTossValue(Iterable<dynamic> values) {
     for (final value in values) {
       final text = _text(value).trim();
@@ -944,7 +959,12 @@ class MatchCard extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                 child: Row(
                   children: [
-                    Expanded(child: _liveTeam('A', alignRight: false)),
+                    Expanded(
+                      child: _liveTeam(
+                        battingTeam == 'B' ? 'B' : 'A',
+                        alignRight: false,
+                      ),
+                    ),
                     LiveStatusBadge(
                       isStumps: isStumps,
                       fontSize: 14,
@@ -954,7 +974,12 @@ class MatchCard extends StatelessWidget {
                       ),
                       margin: const EdgeInsets.symmetric(horizontal: 5),
                     ),
-                    Expanded(child: _liveTeam('B', alignRight: true)),
+                    Expanded(
+                      child: _liveTeam(
+                        battingTeam == 'B' ? 'A' : 'B',
+                        alignRight: true,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -971,7 +996,15 @@ class MatchCard extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     child: Row(
                       children: [
-                        if (!isStumps) ...[
+                        if (liveCardStatus == tossDecision &&
+                            _tossIconAsset.isNotEmpty) ...[
+                          SvgPicture.asset(
+                            _tossIconAsset,
+                            width: 14,
+                            height: 14,
+                          ),
+                          const SizedBox(width: 6),
+                        ] else if (!isStumps) ...[
                           const Icon(
                             Icons.circle,
                             color: AppColors.appPrimary,
@@ -1000,17 +1033,21 @@ class MatchCard extends StatelessWidget {
               ],
             ] else ...[
               _buildTeamRow(
-                teamName: teamA,
-                score: teamAScore,
-                imageUrl: _text(match['team_a_img']),
-                isBatting: !hideScores && battingTeam == 'A',
+                teamName: battingTeam == 'B' ? teamB : teamA,
+                score: battingTeam == 'B' ? teamBScore : teamAScore,
+                imageUrl: _text(
+                  match[battingTeam == 'B' ? 'team_b_img' : 'team_a_img'],
+                ),
+                isBatting: !hideScores && battingTeam.isNotEmpty,
               ),
               const SizedBox(height: 9),
               _buildTeamRow(
-                teamName: teamB,
-                score: teamBScore,
-                imageUrl: _text(match['team_b_img']),
-                isBatting: !hideScores && battingTeam == 'B',
+                teamName: battingTeam == 'B' ? teamA : teamB,
+                score: battingTeam == 'B' ? teamAScore : teamBScore,
+                imageUrl: _text(
+                  match[battingTeam == 'B' ? 'team_a_img' : 'team_b_img'],
+                ),
+                isBatting: false,
               ),
               const SizedBox(height: 12),
               Padding(
@@ -1025,22 +1062,57 @@ class MatchCard extends StatelessWidget {
                         ),
                       )
                     : isLive && liveSummary.isNotEmpty
-                    ? Text(
-                        liveSummary,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.result,
-                          fontWeight: FontWeight.w600,
-                        ),
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (liveSummary == tossDecision &&
+                              _tossIconAsset.isNotEmpty) ...[
+                            SvgPicture.asset(
+                              _tossIconAsset,
+                              width: 14,
+                              height: 14,
+                            ),
+                            const SizedBox(width: 4),
+                          ],
+                          Flexible(
+                            child: Text(
+                              liveSummary,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.result,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
                       )
                     : tossDecision.isNotEmpty
-                    ? Text(
-                        tossDecision,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.result,
-                          fontWeight: FontWeight.w600,
-                        ),
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_tossIconAsset.isNotEmpty) ...[
+                            SvgPicture.asset(
+                              _tossIconAsset,
+                              width: 14,
+                              height: 14,
+                            ),
+                            const SizedBox(width: 4),
+                          ],
+                          Flexible(
+                            child: Text(
+                              tossDecision,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.result,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
                       )
                     : showCountdown
                     ? CountdownText(targetTime: matchDateTime!)
@@ -1221,10 +1293,17 @@ class MatchCard extends StatelessWidget {
                   ? Image.network(
                       imageUrl,
                       fit: BoxFit.contain,
-                      errorBuilder: (context, error, stackTrace) =>
-                          const Icon(Icons.sports_cricket, size: 19, color: Colors.grey),
+                      errorBuilder: (context, error, stackTrace) => const Icon(
+                        Icons.sports_cricket,
+                        size: 19,
+                        color: Colors.grey,
+                      ),
                     )
-                  : const Icon(Icons.sports_cricket, size: 19, color: Colors.grey),
+                  : const Icon(
+                      Icons.sports_cricket,
+                      size: 19,
+                      color: Colors.grey,
+                    ),
             ),
           ),
           const SizedBox(width: 9),
@@ -1314,7 +1393,14 @@ class _LiveStatusBadgeState extends State<LiveStatusBadge>
                 ),
               ),
               const SizedBox(width: 2),
-              Text('Live', style: TextStyle(color: AppColors.result, fontSize: 14, fontWeight: FontWeight.w600)),
+              Text(
+                'Live',
+                style: TextStyle(
+                  color: AppColors.result,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ],
           );
     final badge = Container(

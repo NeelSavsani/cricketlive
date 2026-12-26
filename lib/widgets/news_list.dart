@@ -27,7 +27,7 @@ class NewsList extends StatelessWidget {
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.screenHorizontal-2,
+          horizontal: AppSpacing.screenHorizontal-8,
           vertical: 0,
         ),
         children: [
