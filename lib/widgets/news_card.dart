@@ -50,8 +50,8 @@ class NewsCard extends StatelessWidget {
             ClipRRect(
               borderRadius: BorderRadius.circular(5),
               child: SizedBox(
-                width: 90,
-                height: 90,
+                width: 100,
+                height: 100,
                 child: news.image.isEmpty
                     ? imagePlaceholder()
                     : Image.network(
@@ -81,36 +81,36 @@ class NewsCard extends StatelessWidget {
                       child: Text(
                         NewsCategory.forArticle(news).articleLabel.toUpperCase(),
                         style: const TextStyle(
-                          fontSize: 10,
+                          fontSize: 12,
                           fontWeight: FontWeight.w600,
                           color: AppColors.appPrimary,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 4),
                   ],
                   Text(
                     news.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 14,
+                      fontSize: 16,
                       fontWeight: FontWeight.w600,
                       color: AppColors.primary,
                     ),
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 4),
                   Text(
                     news.description,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 10,
+                      fontSize: 12,
                       fontWeight: FontWeight.w400,
                       color: AppColors.secondary,
                     ),
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 4),
                   const Text(
                     'CricketLive',
                     style: TextStyle(

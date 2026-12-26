@@ -6,14 +6,13 @@ import 'package:flutter/services.dart';
 import '../models/news_model.dart';
 import '../services/api_service.dart';
 import '../theme/app_colors.dart';
-import '../theme/app_spacing.dart';
 import '../widgets/bottom_menu.dart';
 import '../widgets/exit_confirmation_dialog.dart';
 import '../widgets/news_card.dart';
 import 'match_info_screen.dart';
 import 'view_all_updates_screen.dart';
 
-const double _carouselPageInset = 10;
+const double _carouselPageInset = 0;
 const double _matchListTopPadding = 18;
 const double _matchListBottomPadding = 20;
 const double _matchCarouselHeight = 205;
@@ -194,42 +193,49 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             currentIndex: _selectedDestination,
             onTap: (index) => setState(() => _selectedDestination = index),
           ),
-          body: _selectedDestination != 0
-              ? Center(child: Text(BottomMenu.labels[_selectedDestination]))
-              : _initialLoading
-              ? const Center(child: CircularProgressIndicator())
-              : Column(
-                  children: [
-                    Container(
-                      color: Colors.white,
-                      height: 40,
-                      alignment: Alignment.centerLeft,
-                      child: TabBar(
-                        isScrollable: true,
-                        tabAlignment: TabAlignment.start,
-                        labelColor: AppColors.appPrimary,
-                        unselectedLabelColor: AppColors.secondary,
-                        labelStyle: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        unselectedLabelStyle: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w400,
-                        ),
-                        indicatorColor: AppColors.appPrimary,
-                        indicatorWeight: 4,
-                        indicatorSize: TabBarIndicatorSize.label,
-                        dividerColor: Colors.transparent,
-                        tabs: [
-                          const Tab(text: 'FEATURED'),
-                          Tab(text: 'LIVE(${_liveMatches.length})'),
-                        ],
-                      ),
+          body: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: _selectedDestination != 0
+                ? Center(child: Text(BottomMenu.labels[_selectedDestination]))
+                : _initialLoading
+                ? const Center(
+                    child: CircularProgressIndicator(
+                      color: AppColors.appPrimary,
                     ),
-                    Expanded(child: _buildMatchTabs()),
-                  ],
-                ),
+                  )
+                : Column(
+                    children: [
+                      Container(
+                        color: Colors.white,
+                        height: 40,
+                        alignment: Alignment.centerLeft,
+                        child: TabBar(
+                          isScrollable: true,
+                          tabAlignment: TabAlignment.start,
+                          labelColor: AppColors.appPrimary,
+                          unselectedLabelColor: AppColors.secondary,
+                          labelStyle: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          unselectedLabelStyle: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w400,
+                          ),
+                          indicatorColor: AppColors.appPrimary,
+                          indicatorWeight: 4,
+                          indicatorSize: TabBarIndicatorSize.label,
+                          dividerColor: Colors.transparent,
+                          tabs: [
+                            const Tab(text: 'FEATURED'),
+                            Tab(text: 'LIVE(${_liveMatches.length})'),
+                          ],
+                        ),
+                      ),
+                      Expanded(child: _buildMatchTabs()),
+                    ],
+                  ),
+          ),
         ),
       ),
     );
@@ -259,6 +265,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     Widget? status,
   }) {
     return RefreshIndicator(
+      color: AppColors.appPrimary,
       onRefresh: () async {
         await refreshMatches();
         if (showNews) await refreshNews();
@@ -266,10 +273,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       child: LayoutBuilder(
         builder: (context, constraints) => ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.screenHorizontal - _carouselPageInset,
+          padding: EdgeInsets.fromLTRB(
+            0,
             _matchListTopPadding,
-            AppSpacing.screenHorizontal - _carouselPageInset,
+            0,
             _matchListBottomPadding,
           ),
           children: [
@@ -290,6 +297,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                 ),
               )
+            else if (useLiveCardLayout)
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final match in matches)
+                    MatchCard(
+                      match: Map<String, dynamic>.from(match),
+                      useLiveCardLayout: true,
+                    ),
+                ],
+              )
             else
               MatchCarousel(
                 key: ValueKey(matches.length),
@@ -297,7 +315,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 useLiveCardLayout: useLiveCardLayout,
               ),
             if (showNews) ...[
-              const SizedBox(height: 24),
+              const SizedBox(height: 12),
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: _carouselPageInset,
@@ -311,7 +329,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         const Text(
                           'LATEST UPDATES',
                           style: TextStyle(
-                            fontSize: 14,
+                            fontSize: 16,
                             fontWeight: FontWeight.w500,
                             color: AppColors.primary,
                           ),
@@ -335,7 +353,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           child: const Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text('VIEW ALL', style: TextStyle(fontSize: 12)),
+                              Text('VIEW ALL', style: TextStyle(fontSize: 14)),
                               Icon(Icons.chevron_right, size: 18),
                             ],
                           ),
@@ -527,8 +545,6 @@ class MatchCard extends StatelessWidget {
     final day = int.tryParse(_text(match['test_stumps']));
     return day != null && day > 0 ? 'Day $day Stumps' : 'Stumps';
   }
-
-  String get _liveBadgeText => _dayStumpsText.isNotEmpty ? 'STUMPS' : 'LIVE';
 
   bool get hasStarted {
     final explicitStart =
@@ -780,7 +796,7 @@ class MatchCard extends StatelessWidget {
                 match['balls_remaining'],
           );
     if (runs.isEmpty || balls.isEmpty) return '';
-    return '$battingName needs $runs in $balls balls';
+    return '$battingName needs $runs runs in $balls balls';
   }
 
   String _score(dynamic value, String teamName) {
@@ -895,17 +911,17 @@ class MatchCard extends StatelessWidget {
                         Text(
                           series,
                           style: const TextStyle(
-                            fontSize: 14,
+                            fontSize: 16,
                             fontWeight: FontWeight.w500,
                             color: AppColors.primary,
                           ),
                         ),
                         if (!useLiveCardLayout) ...[
-                          const SizedBox(height: 3),
+                          const SizedBox(height: 4),
                           Text(
-                            '$matchNumber - $matchDate - $matchTime',
+                            '$matchNumber • $matchDate • $matchTime',
                             style: const TextStyle(
-                              fontSize: 12,
+                              fontSize: 14,
                               color: AppColors.secondary,
                             ),
                           ),
@@ -940,29 +956,7 @@ class MatchCard extends StatelessWidget {
                             : AppColors.appPrimary.withValues(alpha: 0.3),
                         borderRadius: BorderRadius.circular(5),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (!isStumps) ...[
-                            const Icon(
-                              Icons.circle,
-                              color: AppColors.appPrimary,
-                              size: 7,
-                            ),
-                            const SizedBox(width: 5),
-                          ],
-                          Text(
-                            _liveBadgeText,
-                            style: TextStyle(
-                              color: isStumps
-                                  ? AppColors.stumps
-                                  : AppColors.appPrimary,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
+                      child: LiveStatusBadge(isStumps: isStumps, fontSize: 14),
                     ),
                     Expanded(child: _liveTeam('B', alignRight: true)),
                   ],
@@ -1030,7 +1024,8 @@ class MatchCard extends StatelessWidget {
                         dayStumps,
                         style: const TextStyle(
                           fontSize: 12,
-                          color: AppColors.result,
+                          color: AppColors.stumps,
+                          fontWeight: FontWeight.w600,
                         ),
                       )
                     : isLive && liveSummary.isNotEmpty
@@ -1039,6 +1034,7 @@ class MatchCard extends StatelessWidget {
                         style: const TextStyle(
                           fontSize: 12,
                           color: AppColors.result,
+                          fontWeight: FontWeight.w600,
                         ),
                       )
                     : tossDecision.isNotEmpty
@@ -1047,6 +1043,7 @@ class MatchCard extends StatelessWidget {
                         style: const TextStyle(
                           fontSize: 12,
                           color: AppColors.result,
+                          fontWeight: FontWeight.w600,
                         ),
                       )
                     : showCountdown
@@ -1072,7 +1069,7 @@ class MatchCard extends StatelessWidget {
               const SizedBox(height: 7),
               const Divider(height: 1, thickness: 0.8, color: AppColors.border),
               SizedBox(
-                height: 34,
+                height: 38,
                 child: Row(
                   children: [
                     if (isLive)
@@ -1088,28 +1085,9 @@ class MatchCard extends StatelessWidget {
                               : AppColors.appPrimary.withValues(alpha: 0.3),
                           borderRadius: BorderRadius.circular(5),
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (!isStumps) ...[
-                              const Icon(
-                                Icons.circle,
-                                color: AppColors.appPrimary,
-                                size: 7,
-                              ),
-                              const SizedBox(width: 5),
-                            ],
-                            Text(
-                              _liveBadgeText,
-                              style: TextStyle(
-                                color: isStumps
-                                    ? AppColors.stumps
-                                    : AppColors.appPrimary,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
+                        child: LiveStatusBadge(
+                          isStumps: isStumps,
+                          fontSize: 12,
                         ),
                       ),
                     const Spacer(),
@@ -1121,7 +1099,7 @@ class MatchCard extends StatelessWidget {
                       ),
                       child: const Text(
                         'POINTS TABLE',
-                        style: TextStyle(fontSize: 10),
+                        style: TextStyle(fontSize: 12),
                       ),
                     ),
                     TextButton(
@@ -1132,7 +1110,7 @@ class MatchCard extends StatelessWidget {
                       ),
                       child: const Text(
                         'SCORE CARD',
-                        style: TextStyle(fontSize: 10),
+                        style: TextStyle(fontSize: 12),
                       ),
                     ),
                   ],
@@ -1205,7 +1183,11 @@ class MatchCard extends StatelessWidget {
           Text(
             '$overs Overs',
             maxLines: 1,
-            style: const TextStyle(fontSize: 10, color: AppColors.secondary),
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              color: AppColors.secondary,
+            ),
           ),
       ],
     );
@@ -1264,7 +1246,7 @@ class MatchCard extends StatelessWidget {
             child: Text(
               teamName,
               style: TextStyle(
-                fontSize: 14,
+                fontSize: 16,
                 fontWeight: isBatting ? FontWeight.w700 : FontWeight.w500,
                 color: AppColors.primary,
               ),
@@ -1279,6 +1261,76 @@ class MatchCard extends StatelessWidget {
                 fontWeight: isBatting ? FontWeight.w700 : FontWeight.w400,
                 color: AppColors.primary,
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class LiveStatusBadge extends StatefulWidget {
+  final bool isStumps;
+  final double fontSize;
+
+  const LiveStatusBadge({
+    super.key,
+    required this.isStumps,
+    required this.fontSize,
+  });
+
+  @override
+  State<LiveStatusBadge> createState() => _LiveStatusBadgeState();
+}
+
+class _LiveStatusBadgeState extends State<LiveStatusBadge>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 850),
+  )..repeat(reverse: true);
+
+  late final Animation<double> _fade = Tween<double>(
+    begin: 0.35,
+    end: 1,
+  ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.isStumps) {
+      return Text(
+        'STUMPS',
+        style: TextStyle(
+          color: AppColors.stumps,
+          fontSize: widget.fontSize,
+          fontWeight: FontWeight.w600,
+        ),
+      );
+    }
+
+    return FadeTransition(
+      opacity: _fade,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.sensors,
+            color: AppColors.appPrimary,
+            size: widget.fontSize + 2,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            'Live',
+            style: TextStyle(
+              color: AppColors.appPrimary,
+              fontSize: widget.fontSize,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],
@@ -1323,7 +1375,11 @@ class _CountdownTextState extends State<CountdownText> {
     if (remaining.inSeconds <= 0) {
       return const Text(
         'Match starting...',
-        style: TextStyle(fontSize: 12, color: AppColors.appPrimary),
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: AppColors.appPrimary,
+        ),
       );
     }
 
@@ -1341,7 +1397,7 @@ class _CountdownTextState extends State<CountdownText> {
       style: const TextStyle(
         fontSize: 12,
         color: AppColors.appPrimary,
-        fontWeight: FontWeight.w500,
+        fontWeight: FontWeight.w600,
       ),
     );
   }

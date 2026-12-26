@@ -22,6 +22,7 @@ class NewsList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return RefreshIndicator(
+      color: AppColors.appPrimary,
       onRefresh: onRefresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -32,7 +33,9 @@ class NewsList extends StatelessWidget {
         children: [
           if (feed.news.isEmpty)
             if (feed.isLoading)
-              const Center(child: CircularProgressIndicator())
+              const Center(
+                child: CircularProgressIndicator(color: AppColors.appPrimary),
+              )
             else
               Text(
                 feed.hasError

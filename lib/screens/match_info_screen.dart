@@ -613,11 +613,12 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                fontSize: 14,
+                fontSize: 16,
                 fontWeight: FontWeight.w600,
                 color: AppColors.primary,
               ),
             ),
+            SizedBox(height: 2,),
             if (_match != null)
               Text(
                 '${_text('matchs')} match, ${_text('place')}',
@@ -641,7 +642,9 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(
+              child: CircularProgressIndicator(color: AppColors.appPrimary),
+            )
           : _match == null
           ? Center(
               child: Column(
@@ -664,9 +667,17 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                   child: Column(
                     children: [
                       _teamHeader(),
-                      TabBar(
+                      DecoratedBox(
+                        decoration: const BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(color: AppColors.border),
+                          ),
+                        ),
+                        child: TabBar(
                         isScrollable: true,
                         tabAlignment: TabAlignment.start,
+                        labelPadding: const EdgeInsets.symmetric(horizontal: 12),
+                        indicatorPadding: EdgeInsets.zero,
                         labelColor: AppColors.primary,
                         unselectedLabelColor: AppColors.secondary,
                         indicatorColor: AppColors.appPrimary,
@@ -683,6 +694,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                           const Tab(text: 'POINTS TABLE'),
                           const Tab(text: 'ODDS HISTORY'),
                         ],
+                        ),
                       ),
                       Expanded(
                         child: TabBarView(
@@ -719,7 +731,11 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
   }
 
   Widget _squadTab() {
-    if (_squadLoading) return const Center(child: CircularProgressIndicator());
+    if (_squadLoading) {
+      return const Center(
+        child: CircularProgressIndicator(color: AppColors.appPrimary),
+      );
+    }
     if (_squadError) {
       return Center(
         child: TextButton(
@@ -729,7 +745,9 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
       );
     }
     if (!_squadRequested) {
-      return const Center(child: CircularProgressIndicator());
+      return const Center(
+        child: CircularProgressIndicator(color: AppColors.appPrimary),
+      );
     }
 
     final sections = _usingFallbackSquad
@@ -939,7 +957,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(
             fontSize: 14,
-            fontWeight: FontWeight.w500,
+            fontWeight: FontWeight.w600,
             color: AppColors.primary,
           ),
         ),
@@ -949,8 +967,8 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w400,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
               fontStyle: FontStyle.italic,
               color: AppColors.secondary,
             ),
@@ -1069,7 +1087,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                 Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 15,
-                    vertical: 9,
+                    vertical: 12,
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1079,8 +1097,8 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                         child: Text(
                           rows[i].$1,
                           style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w400,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w500,
                             color: AppColors.secondary,
                           ),
                         ),
@@ -1089,7 +1107,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                         child: Text(
                           rows[i].$2.isEmpty ? '—' : rows[i].$2,
                           style: const TextStyle(
-                            fontSize: 14,
+                            fontSize: 16,
                             fontWeight: FontWeight.w500,
                             color: AppColors.primary,
                           ),
@@ -1129,24 +1147,51 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                   )
                 else
                   const ColoredBox(color: Color(0xFFD6D6D6)),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.bottomCenter,
+                      end: Alignment.topCenter,
+                      colors: [Colors.black54, Colors.transparent],
+                      stops: [0, 0.6],
+                    ),
+                  ),
+                ),
                 if (_venueLoading)
-                  const Center(child: CircularProgressIndicator()),
+                  const Center(
+                    child: CircularProgressIndicator(
+                      color: AppColors.appPrimary,
+                    ),
+                  ),
                 Positioned(
-                  left: 16,
+                  left: 12,
                   right: 12,
-                  bottom: 12,
-                  child: Text(
-                    [
-                      _text('venue'),
-                      _text('place'),
-                    ].where((value) => value.isNotEmpty).join(', '),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
+                  bottom: 10,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      child: Text(
+                        [
+                          _text('venue'),
+                          _text('place'),
+                        ].where((value) => value.isNotEmpty).join(', '),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          shadows: [
+                            Shadow(color: Colors.black54, blurRadius: 4),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
