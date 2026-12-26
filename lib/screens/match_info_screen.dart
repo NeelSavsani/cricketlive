@@ -8,11 +8,13 @@ import '../theme/app_spacing.dart';
 class MatchInfoScreen extends StatefulWidget {
   final String matchId;
   final int initialTab;
+  final bool isLiveMatch;
 
   const MatchInfoScreen({
     super.key,
     required this.matchId,
     this.initialTab = 0,
+    this.isLiveMatch = false,
   });
 
   @override
@@ -23,12 +25,17 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
   Map<String, dynamic>? _match;
   String _venueImage = '';
   dynamic _squadData;
+  dynamic _playingXiData;
+  dynamic _benchPlayersData;
+  dynamic _impactPlayersData;
+  bool _usingFallbackSquad = false;
   bool _venueLoading = false;
   bool _squadLoading = false;
   bool _squadError = false;
   bool _squadRequested = false;
   bool _loading = true;
   bool _fetching = false;
+  final PageStorageBucket _tabStorageBucket = PageStorageBucket();
 
   @override
   void initState() {
@@ -100,7 +107,9 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
 
   bool get _isLive {
     final status = _text('match_status').toLowerCase();
-    return status.contains('live') || status.contains('in progress');
+    return widget.isLiveMatch ||
+        status.contains('live') ||
+        status.contains('in progress');
   }
 
   int get _squadTabIndex => _isLive ? 2 : 1;
@@ -113,10 +122,40 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
       _squadRequested = true;
     });
     try {
-      final data = await ApiService().fetchSquads(widget.matchId);
+      final api = ApiService();
+      final primaryResults = await Future.wait<dynamic>([
+        _tryLoadPlayerGroup(api.fetchPlayingXi(widget.matchId), 'Playing XI'),
+        _tryLoadPlayerGroup(
+          api.fetchBenchPlayers(widget.matchId),
+          'bench players',
+        ),
+        _tryLoadPlayerGroup(
+          api.fetchImpactPlayers(widget.matchId),
+          'impact players',
+        ),
+      ]);
+
+      final playingXi = primaryResults[0];
+      final benchPlayers = primaryResults[1];
+      final impactPlayers = primaryResults[2];
+      final hasPrimaryData = [
+        playingXi,
+        benchPlayers,
+        impactPlayers,
+      ].any((data) => _playerMaps(data).isNotEmpty);
+
+      dynamic fallbackData;
+      if (!hasPrimaryData) {
+        fallbackData = await api.fetchSquads(widget.matchId);
+      }
+
       if (!mounted) return;
       setState(() {
-        _squadData = data;
+        _playingXiData = playingXi;
+        _benchPlayersData = benchPlayers;
+        _impactPlayersData = impactPlayers;
+        _squadData = fallbackData;
+        _usingFallbackSquad = !hasPrimaryData;
         _squadLoading = false;
       });
     } catch (error) {
@@ -127,6 +166,18 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
         _squadRequested = false;
       });
       debugPrint('Unable to load squads: $error');
+    }
+  }
+
+  Future<dynamic> _tryLoadPlayerGroup(
+    Future<dynamic> request,
+    String groupName,
+  ) async {
+    try {
+      return await request;
+    } catch (error) {
+      debugPrint('Unable to load $groupName: $error');
+      return null;
     }
   }
 
@@ -317,8 +368,8 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     return const [];
   }
 
-  List<Map<String, dynamic>> _playersFor(String side) {
-    final data = _squadData;
+  List<Map<String, dynamic>> _playersFor(String side, [dynamic source]) {
+    final data = source ?? _squadData;
     final teamPlayers = _teamPlayersFrom(data, side);
     if (teamPlayers.isNotEmpty) return teamPlayers;
 
@@ -524,61 +575,67 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                 ],
               ),
             )
-          : DefaultTabController(
-              key: ValueKey('$_isLive-$initialIndex'),
-              length: tabCount,
-              initialIndex: initialIndex,
-              child: Column(
-                children: [
-                  _teamHeader(),
-                  TabBar(
-                    isScrollable: true,
-                    tabAlignment: TabAlignment.start,
-                    labelColor: AppColors.primary,
-                    unselectedLabelColor: AppColors.secondary,
-                    indicatorColor: AppColors.appPrimary,
-                    labelStyle: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    onTap: (index) {
-                      if (index == _squadTabIndex) _loadSquads();
-                    },
-                    tabs: [
-                      const Tab(text: 'INFO'),
-                      if (_isLive) const Tab(text: 'LIVE'),
-                      const Tab(text: 'SQUAD'),
-                      const Tab(text: 'COMMENTARY'),
-                      const Tab(text: 'SCORE CARD'),
-                      const Tab(text: 'POINTS TABLE'),
-                      const Tab(text: 'ODDS HISTORY'),
+          : PageStorage(
+              bucket: _tabStorageBucket,
+              child: DefaultTabController(
+                key: ValueKey('${widget.matchId}-$_isLive-$initialIndex'),
+                length: tabCount,
+                initialIndex: initialIndex,
+                child: _SquadTabWatcher(
+                  squadTabIndex: _squadTabIndex,
+                  onSquadSelected: _loadSquads,
+                  child: Column(
+                    children: [
+                      _teamHeader(),
+                      TabBar(
+                        isScrollable: true,
+                        tabAlignment: TabAlignment.start,
+                        labelColor: AppColors.primary,
+                        unselectedLabelColor: AppColors.secondary,
+                        indicatorColor: AppColors.appPrimary,
+                        labelStyle: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        tabs: [
+                          const Tab(text: 'INFO'),
+                          if (_isLive) const Tab(text: 'LIVE'),
+                          const Tab(text: 'SQUAD'),
+                          const Tab(text: 'COMMENTARY'),
+                          const Tab(text: 'SCORE CARD'),
+                          const Tab(text: 'POINTS TABLE'),
+                          const Tab(text: 'ODDS HISTORY'),
+                        ],
+                      ),
+                      Expanded(
+                        child: TabBarView(
+                          children: [
+                            _infoTable(),
+                            if (_isLive)
+                              const Center(
+                                child: Text('Live match information'),
+                              ),
+                            _squadTab(),
+                            for (final name in [
+                              'Commentary',
+                              'Score card',
+                              'Points table',
+                              'Odds history',
+                            ])
+                              Center(
+                                child: Text(
+                                  '$name is not available for this match.',
+                                  style: const TextStyle(
+                                    color: AppColors.secondary,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
-                  Expanded(
-                    child: TabBarView(
-                      children: [
-                        _infoTable(),
-                        if (_isLive)
-                          const Center(child: Text('Live match information')),
-                        _squadTab(),
-                        for (final name in [
-                          'Commentary',
-                          'Score card',
-                          'Points table',
-                          'Odds history',
-                        ])
-                          Center(
-                            child: Text(
-                              '$name is not available for this match.',
-                              style: const TextStyle(
-                                color: AppColors.secondary,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
     );
@@ -595,17 +652,21 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
       );
     }
     if (!_squadRequested) {
-      return Center(
-        child: TextButton(
-          onPressed: _loadSquads,
-          child: const Text('Load team squads'),
-        ),
-      );
+      return const Center(child: CircularProgressIndicator());
     }
 
-    final teamA = _playersFor('team_a');
-    final teamB = _playersFor('team_b');
-    if (teamA.isEmpty && teamB.isEmpty) {
+    final sections = _usingFallbackSquad
+        ? [('Team Squad', _squadData)]
+        : [
+            ('Playing XI', _playingXiData),
+            ('Bench', _benchPlayersData),
+            ('Impact', _impactPlayersData),
+          ];
+    final availableSections = sections.where((section) {
+      return _playersFor('team_a', section.$2).isNotEmpty ||
+          _playersFor('team_b', section.$2).isNotEmpty;
+    }).toList();
+    if (availableSections.isEmpty) {
       return const Center(
         child: Text(
           'No squad information available.',
@@ -630,9 +691,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                     _text('team_a_short', 'TEAM A'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),
                 Expanded(
@@ -641,9 +700,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.right,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -651,27 +708,40 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 5),
-          const Padding(
-            padding: EdgeInsets.only(bottom: 8),
-            child: Text(
-              'Team Squad',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
-            ),
-          ),
           Expanded(
-            child: ListView.builder(
-              itemCount: teamA.length > teamB.length
-                  ? teamA.length
-                  : teamB.length,
-              itemBuilder: (context, index) => _squadRow(
-                index < teamA.length ? teamA[index] : null,
-                index < teamB.length ? teamB[index] : null,
-              ),
+            child: ListView(
+              children: [
+                for (final section in availableSections)
+                  _playerSection(section.$1, section.$2),
+              ],
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _playerSection(String title, dynamic data) {
+    final teamA = _playersFor('team_a', data);
+    final teamB = _playersFor('team_b', data);
+    if (teamA.isEmpty && teamB.isEmpty) return const SizedBox.shrink();
+
+    final rowCount = teamA.length > teamB.length ? teamA.length : teamB.length;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 5, bottom: 8),
+          child: Text(
+            title,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+          ),
+        ),
+        for (var index = 0; index < rowCount; index++)
+          _squadRow(
+            index < teamA.length ? teamA[index] : null,
+            index < teamB.length ? teamB[index] : null,
+          ),
+      ],
     );
   }
 
@@ -1007,4 +1077,57 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
       ],
     );
   }
+}
+
+class _SquadTabWatcher extends StatefulWidget {
+  final int squadTabIndex;
+  final VoidCallback onSquadSelected;
+  final Widget child;
+
+  const _SquadTabWatcher({
+    required this.squadTabIndex,
+    required this.onSquadSelected,
+    required this.child,
+  });
+
+  @override
+  State<_SquadTabWatcher> createState() => _SquadTabWatcherState();
+}
+
+class _SquadTabWatcherState extends State<_SquadTabWatcher> {
+  TabController? _controller;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final controller = DefaultTabController.of(context);
+    if (identical(controller, _controller)) return;
+    _controller?.removeListener(_handleTabChanged);
+    _controller = controller;
+    controller.addListener(_handleTabChanged);
+    _handleTabChanged();
+  }
+
+  @override
+  void didUpdateWidget(covariant _SquadTabWatcher oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.squadTabIndex != widget.squadTabIndex) {
+      _handleTabChanged();
+    }
+  }
+
+  void _handleTabChanged() {
+    if (_controller?.index == widget.squadTabIndex) {
+      widget.onSquadSelected();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.removeListener(_handleTabChanged);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

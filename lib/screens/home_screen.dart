@@ -474,8 +474,11 @@ class MatchCard extends StatelessWidget {
     }
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (context) =>
-            MatchInfoScreen(matchId: id, initialTab: initialTab),
+        builder: (context) => MatchInfoScreen(
+          matchId: id,
+          initialTab: initialTab,
+          isLiveMatch: isLive,
+        ),
       ),
     );
   }
@@ -656,6 +659,8 @@ class MatchCard extends StatelessWidget {
     final innings = _getInnings(value);
 
     if (innings == null) {
+      if (isLive) return '0-0 (0)';
+
       final toss = _text(match['toss']).toLowerCase();
       final fullTeamName = _text(teamName).toLowerCase();
 
@@ -882,7 +887,8 @@ class MatchCard extends StatelessWidget {
                     : Text(
                         isLive && liveSummary.isNotEmpty ? liveSummary : result,
                         style: const TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
                           color: AppColors.result,
                         ),
                       ),
@@ -971,9 +977,10 @@ class MatchCard extends StatelessWidget {
       match['balling_team'] ?? match['bowling_team'],
     );
     final score = innings == null
-        ? (bowlingSide == side ? 'BALL' : '')
+        ? (bowlingSide == side ? '0-0' : '')
         : '${innings['score'] ?? 0}-${innings['wicket'] ?? 0}';
-    final overs = innings?['over']?.toString() ?? '';
+    final overs =
+        innings?['over']?.toString() ?? (bowlingSide == side ? '0' : '');
     final imageUrl = _text(match[isTeamA ? 'team_a_img' : 'team_b_img']);
     final avatar = CircleAvatar(
       radius: 21,
@@ -1073,7 +1080,7 @@ class MatchCard extends StatelessWidget {
               teamName,
               style: TextStyle(
                 fontSize: 14,
-                fontWeight: isBatting ? FontWeight.w800 : FontWeight.w500,
+                fontWeight: isBatting ? FontWeight.w700 : FontWeight.w500,
                 color: AppColors.primary,
               ),
             ),
@@ -1084,7 +1091,7 @@ class MatchCard extends StatelessWidget {
               score,
               style: TextStyle(
                 fontSize: 14,
-                fontWeight: isBatting ? FontWeight.w800 : FontWeight.w400,
+                fontWeight: isBatting ? FontWeight.w700 : FontWeight.w400,
                 color: AppColors.primary,
               ),
             ),

@@ -39,4 +39,28 @@ abstract class CricketApi {
     @Header('Host') String host,
     @Field('match_id') String matchId,
   );
+
+  @POST('playingXiByMatchId/{key}')
+  @FormUrlEncoded()
+  Future<dynamic> fetchPlayingXi(
+    @Path('key') String key,
+    @Header('Host') String host,
+    @Field('match_id') String matchId,
+  );
+
+  @POST('benchPlayersByMatchId/{key}')
+  @FormUrlEncoded()
+  Future<dynamic> fetchBenchPlayers(
+    @Path('key') String key,
+    @Header('Host') String host,
+    @Field('match_id') String matchId,
+  );
+
+  @POST('impactPlayersByMatchId/{key}')
+  @FormUrlEncoded()
+  Future<dynamic> fetchImpactPlayers(
+    @Path('key') String key,
+    @Header('Host') String host,
+    @Field('match_id') String matchId,
+  );
 }

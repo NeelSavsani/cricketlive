@@ -75,11 +75,40 @@ class ApiService {
   }
 
   Future<dynamic> fetchSquads(String matchId) async {
-    final body = _jsonObject(
-      await _client.fetchSquads(_apiKey, _host, matchId),
+    return _fetchSquadData(
+      () => _client.fetchSquads(_apiKey, _host, matchId),
+      'Failed to load squads',
     );
+  }
+
+  Future<dynamic> fetchPlayingXi(String matchId) async {
+    return _fetchSquadData(
+      () => _client.fetchPlayingXi(_apiKey, _host, matchId),
+      'Failed to load Playing XI',
+    );
+  }
+
+  Future<dynamic> fetchBenchPlayers(String matchId) async {
+    return _fetchSquadData(
+      () => _client.fetchBenchPlayers(_apiKey, _host, matchId),
+      'Failed to load bench players',
+    );
+  }
+
+  Future<dynamic> fetchImpactPlayers(String matchId) async {
+    return _fetchSquadData(
+      () => _client.fetchImpactPlayers(_apiKey, _host, matchId),
+      'Failed to load impact players',
+    );
+  }
+
+  Future<dynamic> _fetchSquadData(
+    Future<dynamic> Function() request,
+    String errorMessage,
+  ) async {
+    final body = _jsonObject(await request());
     if (body['status'] != true) {
-      throw Exception(body['msg'] ?? 'Failed to load squads');
+      throw Exception(body['msg'] ?? errorMessage);
     }
     return body['data'];
   }
