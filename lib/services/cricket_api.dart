@@ -24,6 +24,14 @@ abstract class CricketApi {
     @Field('match_id') String matchId,
   );
 
+  @POST('LiveMatch/{key}')
+  @FormUrlEncoded()
+  Future<dynamic> fetchLiveMatch(
+    @Path('key') String key,
+    @Header('Host') String host,
+    @Field('match_id') String matchId,
+  );
+
   @POST('venuesDetail/{key}')
   @FormUrlEncoded()
   Future<dynamic> fetchVenueDetail(

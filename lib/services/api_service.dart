@@ -58,6 +58,21 @@ class ApiService {
     return _jsonObject(body['data']);
   }
 
+  Future<Map<String, dynamic>> fetchLiveMatch(String matchId) async {
+    final body = _jsonObject(
+      await _client.fetchLiveMatch(_apiKey, _host, matchId),
+    );
+    if (body['status'] != true) {
+      throw Exception(body['msg'] ?? 'Failed to load live match');
+    }
+    final data = body['data'];
+    if (data is Map<String, dynamic>) return data;
+    if (data is List && data.isNotEmpty) {
+      return _jsonObject(data.first);
+    }
+    throw const FormatException('Invalid live match data');
+  }
+
   Future<Map<String, dynamic>> fetchVenueDetail(String venueId) async {
     final body = _jsonObject(
       await _client.fetchVenueDetail(_apiKey, _host, venueId),

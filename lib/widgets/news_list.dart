@@ -26,9 +26,10 @@ class NewsList extends StatelessWidget {
       onRefresh: onRefresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.screenHorizontal-8,
-          vertical: 0,
+        padding: const EdgeInsets.only(
+          left: AppSpacing.screenEdges,
+          right: AppSpacing.screenEdges,
+          top: 0,
         ),
         children: [
           if (feed.news.isEmpty)

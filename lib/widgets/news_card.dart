@@ -32,7 +32,7 @@ class NewsCard extends StatelessWidget {
         ),
       ),
       child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
+        margin: const EdgeInsets.only(top: 0),
         padding: const EdgeInsets.only(
           left: 10,
           right: 10,
