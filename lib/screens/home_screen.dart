@@ -944,19 +944,14 @@ class MatchCard extends StatelessWidget {
                 child: Row(
                   children: [
                     Expanded(child: _liveTeam('A', alignRight: false)),
-                    Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 5),
+                    LiveStatusBadge(
+                      isStumps: isStumps,
+                      fontSize: 14,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
                         vertical: 4,
                       ),
-                      decoration: BoxDecoration(
-                        color: isStumps
-                            ? AppColors.stumps.withValues(alpha: 0.18)
-                            : AppColors.appPrimary.withValues(alpha: 0.3),
-                        borderRadius: BorderRadius.circular(5),
-                      ),
-                      child: LiveStatusBadge(isStumps: isStumps, fontSize: 14),
+                      margin: const EdgeInsets.symmetric(horizontal: 5),
                     ),
                     Expanded(child: _liveTeam('B', alignRight: true)),
                   ],
@@ -1073,22 +1068,14 @@ class MatchCard extends StatelessWidget {
                 child: Row(
                   children: [
                     if (isLive)
-                      Container(
-                        margin: const EdgeInsets.only(left: 12),
+                      LiveStatusBadge(
+                        isStumps: isStumps,
+                        fontSize: 12,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
                           vertical: 5,
                         ),
-                        decoration: BoxDecoration(
-                          color: isStumps
-                              ? AppColors.stumps.withValues(alpha: 0.18)
-                              : AppColors.appPrimary.withValues(alpha: 0.3),
-                          borderRadius: BorderRadius.circular(5),
-                        ),
-                        child: LiveStatusBadge(
-                          isStumps: isStumps,
-                          fontSize: 12,
-                        ),
+                        margin: const EdgeInsets.only(left: 12),
                       ),
                     const Spacer(),
                     TextButton(
@@ -1272,11 +1259,15 @@ class MatchCard extends StatelessWidget {
 class LiveStatusBadge extends StatefulWidget {
   final bool isStumps;
   final double fontSize;
+  final EdgeInsetsGeometry padding;
+  final EdgeInsetsGeometry margin;
 
   const LiveStatusBadge({
     super.key,
     required this.isStumps,
     required this.fontSize,
+    required this.padding,
+    required this.margin,
   });
 
   @override
@@ -1303,39 +1294,37 @@ class _LiveStatusBadgeState extends State<LiveStatusBadge>
 
   @override
   Widget build(BuildContext context) {
-    if (widget.isStumps) {
-      return Text(
-        'STUMPS',
-        style: TextStyle(
-          color: AppColors.stumps,
-          fontSize: widget.fontSize,
-          fontWeight: FontWeight.w600,
-        ),
-      );
-    }
-
-    return FadeTransition(
-      opacity: _fade,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            Icons.sensors,
-            color: AppColors.appPrimary,
-            size: widget.fontSize + 2,
-          ),
-          const SizedBox(width: 4),
-          Text(
-            'Live',
+    final child = widget.isStumps
+        ? Text(
+            'STUMPS',
             style: TextStyle(
-              color: AppColors.appPrimary,
+              color: AppColors.stumps,
               fontSize: widget.fontSize,
               fontWeight: FontWeight.w600,
             ),
-          ),
-        ],
+          )
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.sensors, color: AppColors.appPrimary, size: widget.fontSize + 2),
+              const SizedBox(width: 4),
+              Text('Live', style: TextStyle(color: AppColors.appPrimary, fontSize: widget.fontSize, fontWeight: FontWeight.w600)),
+            ],
+          );
+    final badge = Container(
+      margin: widget.margin,
+      padding: widget.padding,
+      decoration: BoxDecoration(
+        color: widget.isStumps
+            ? AppColors.stumps.withValues(alpha: 0.18)
+            : AppColors.appPrimary.withValues(alpha: 0.3),
+        borderRadius: BorderRadius.circular(5),
       ),
+      child: child,
     );
+    return widget.isStumps
+        ? badge
+        : FadeTransition(opacity: _fade, child: badge);
   }
 }
 
