@@ -19,7 +19,7 @@ class ExitConfirmationDialog extends StatelessWidget {
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.white,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      icon: const Icon(Icons.exit_to_app, color: AppColors.result, size: 30),
+      icon: const Icon(Icons.exit_to_app, color: AppColors.appPrimary, size: 30),
       title: const Text(
         'Exit Cricket Live?',
         style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold),
@@ -37,7 +37,7 @@ class ExitConfirmationDialog extends StatelessWidget {
         ),
         FilledButton(
           onPressed: () => Navigator.of(context).pop(true),
-          style: FilledButton.styleFrom(backgroundColor: AppColors.result),
+          style: FilledButton.styleFrom(backgroundColor: AppColors.appPrimary),
           child: const Text('Exit'),
         ),
       ],

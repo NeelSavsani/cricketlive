@@ -676,7 +676,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                         child: TabBar(
                         isScrollable: true,
                         tabAlignment: TabAlignment.start,
-                        labelPadding: const EdgeInsets.symmetric(horizontal: 12),
+                        labelPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.screenHorizontal),
                         indicatorPadding: EdgeInsets.zero,
                         labelColor: AppColors.primary,
                         unselectedLabelColor: AppColors.secondary,
@@ -1020,23 +1020,26 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
 
   Widget _team(String nameKey, String imageKey, {required bool imageFirst}) {
     final url = _text(imageKey);
-    final image = ClipOval(
-      child: SizedBox(
-        width: 54,
-        height: 54,
-        child: url.isEmpty
-            ? const ColoredBox(
-                color: AppColors.border,
-                child: Center(child: Icon(Icons.sports_cricket)),
-              )
-            : Image.network(
-                url,
-                fit: BoxFit.contain,
-                errorBuilder: (context, error, stackTrace) => const ColoredBox(
-                  color: AppColors.border,
-                  child: Center(child: Icon(Icons.sports_cricket)),
+    final image = Container(
+      width: 56,
+      height: 56,
+      padding: const EdgeInsets.all(1),
+      decoration: const BoxDecoration(
+        shape: BoxShape.circle,
+        color: AppColors.border,
+      ),
+      child: ClipOval(
+        child: ColoredBox(
+          color: Colors.white,
+          child: url.isEmpty
+              ? const Center(child: Icon(Icons.sports_cricket))
+              : Image.network(
+                  url,
+                  fit: BoxFit.contain,
+                  errorBuilder: (context, error, stackTrace) =>
+                      const Center(child: Icon(Icons.sports_cricket)),
                 ),
-              ),
+        ),
       ),
     );
     final name = Flexible(

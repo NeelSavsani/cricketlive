@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../models/news_model.dart';
 import '../services/api_service.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
 import '../widgets/bottom_menu.dart';
 import '../widgets/exit_confirmation_dialog.dart';
 import '../widgets/news_card.dart';
@@ -15,7 +16,7 @@ import 'view_all_updates_screen.dart';
 const double _carouselPageInset = 0;
 const double _matchListTopPadding = 18;
 const double _matchListBottomPadding = 20;
-const double _matchCarouselHeight = 205;
+const double _matchCarouselHeight = 209;
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -194,7 +195,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             onTap: (index) => setState(() => _selectedDestination = index),
           ),
           body: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: EdgeInsets.symmetric(horizontal: AppSpacing.screenEdges),
             child: _selectedDestination != 0
                 ? Center(child: Text(BottomMenu.labels[_selectedDestination]))
                 : _initialLoading
@@ -301,9 +302,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  for (final match in matches)
+                  for (var index = 0; index < matches.length; index++)
                     MatchCard(
-                      match: Map<String, dynamic>.from(match),
+                      match: Map<String, dynamic>.from(matches[index]),
                       useLiveCardLayout: true,
                     ),
                 ],
@@ -427,7 +428,7 @@ class _MatchCarouselState extends State<MatchCarousel> {
       mainAxisSize: MainAxisSize.min,
       children: [
         SizedBox(
-          height: widget.useLiveCardLayout ? 180 : 205,
+          height: widget.useLiveCardLayout ? 180 : 209,
           child: PageView.builder(
             controller: _pageController,
             itemCount: widget.matches.length == 1 ? 1 : null,
@@ -891,7 +892,7 @@ class MatchCard extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: () => _openMatch(context),
       child: Container(
-        margin: const EdgeInsets.only(bottom: 16),
+        margin: EdgeInsets.only(bottom: useLiveCardLayout ? 8 : 16),
         decoration: BoxDecoration(
           color: Colors.white,
           border: Border.all(color: AppColors.border, width: 1),
@@ -1075,7 +1076,7 @@ class MatchCard extends StatelessWidget {
                           horizontal: 10,
                           vertical: 5,
                         ),
-                        margin: const EdgeInsets.only(left: 12),
+                        margin: const EdgeInsets.only(left: 4),
                       ),
                     const Spacer(),
                     TextButton(
@@ -1086,7 +1087,7 @@ class MatchCard extends StatelessWidget {
                       ),
                       child: const Text(
                         'POINTS TABLE',
-                        style: TextStyle(fontSize: 12),
+                        style: TextStyle(fontSize: 14),
                       ),
                     ),
                     TextButton(
@@ -1097,7 +1098,7 @@ class MatchCard extends StatelessWidget {
                       ),
                       child: const Text(
                         'SCORE CARD',
-                        style: TextStyle(fontSize: 12),
+                        style: TextStyle(fontSize: 14),
                       ),
                     ),
                   ],
@@ -1132,13 +1133,21 @@ class MatchCard extends StatelessWidget {
         ? ''
         : innings?['over']?.toString() ?? (bowlingSide == side ? '0' : '');
     final imageUrl = _text(match[isTeamA ? 'team_a_img' : 'team_b_img']);
-    final avatar = CircleAvatar(
-      radius: 21,
-      backgroundColor: const Color(0xFFD6D6D6),
-      backgroundImage: imageUrl.isEmpty ? null : NetworkImage(imageUrl),
-      child: imageUrl.isEmpty
-          ? const Icon(Icons.sports_cricket, size: 18, color: Colors.white)
-          : null,
+    final avatar = Container(
+      width: 44,
+      height: 44,
+      padding: const EdgeInsets.all(1),
+      decoration: const BoxDecoration(
+        color: AppColors.border,
+        shape: BoxShape.circle,
+      ),
+      child: CircleAvatar(
+        backgroundColor: Colors.white,
+        backgroundImage: imageUrl.isEmpty ? null : NetworkImage(imageUrl),
+        child: imageUrl.isEmpty
+            ? const Icon(Icons.sports_cricket, size: 18, color: Colors.grey)
+            : null,
+      ),
     );
     final details = Column(
       crossAxisAlignment: alignRight
@@ -1198,35 +1207,25 @@ class MatchCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Row(
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(3),
-            child: imageUrl.isNotEmpty
-                ? Image.network(
-                    imageUrl,
-                    height: 22,
-                    width: 22,
-                    fit: BoxFit.contain,
-                    errorBuilder: (context, error, stackTrace) {
-                      return const SizedBox(
-                        height: 22,
-                        width: 22,
-                        child: Icon(
-                          Icons.sports_cricket,
-                          size: 19,
-                          color: Colors.grey,
-                        ),
-                      );
-                    },
-                  )
-                : const SizedBox(
-                    height: 22,
-                    width: 22,
-                    child: Icon(
-                      Icons.sports_cricket,
-                      size: 19,
-                      color: Colors.grey,
-                    ),
-                  ),
+          Container(
+            width: 24,
+            height: 24,
+            padding: const EdgeInsets.all(1),
+            decoration: BoxDecoration(
+              color: AppColors.border,
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: imageUrl.isNotEmpty
+                  ? Image.network(
+                      imageUrl,
+                      fit: BoxFit.contain,
+                      errorBuilder: (context, error, stackTrace) =>
+                          const Icon(Icons.sports_cricket, size: 19, color: Colors.grey),
+                    )
+                  : const Icon(Icons.sports_cricket, size: 19, color: Colors.grey),
+            ),
           ),
           const SizedBox(width: 9),
           Expanded(
@@ -1306,9 +1305,16 @@ class _LiveStatusBadgeState extends State<LiveStatusBadge>
         : Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.sensors, color: AppColors.appPrimary, size: widget.fontSize + 2),
-              const SizedBox(width: 4),
-              Text('Live', style: TextStyle(color: AppColors.appPrimary, fontSize: widget.fontSize, fontWeight: FontWeight.w600)),
+              FadeTransition(
+                opacity: _fade,
+                child: const Icon(
+                  Icons.sensors,
+                  color: AppColors.result,
+                  size: 16,
+                ),
+              ),
+              const SizedBox(width: 2),
+              Text('Live', style: TextStyle(color: AppColors.result, fontSize: 14, fontWeight: FontWeight.w600)),
             ],
           );
     final badge = Container(
@@ -1317,14 +1323,12 @@ class _LiveStatusBadgeState extends State<LiveStatusBadge>
       decoration: BoxDecoration(
         color: widget.isStumps
             ? AppColors.stumps.withValues(alpha: 0.18)
-            : AppColors.appPrimary.withValues(alpha: 0.3),
+            : null,
         borderRadius: BorderRadius.circular(5),
       ),
       child: child,
     );
-    return widget.isStumps
-        ? badge
-        : FadeTransition(opacity: _fade, child: badge);
+    return badge;
   }
 }
 
