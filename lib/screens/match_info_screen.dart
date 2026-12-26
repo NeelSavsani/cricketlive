@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:share_plus/share_plus.dart';
@@ -251,15 +252,6 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     child: child,
   );
 
-  int _parseOverNumber(String overText) {
-    final parts = overText.split('.');
-    final completed = int.tryParse(parts.first.trim()) ?? 0;
-    final ballsInOver = parts.length > 1
-        ? (int.tryParse(parts[1].trim()) ?? 0)
-        : 0;
-    return ballsInOver > 0 ? completed + 1 : completed;
-  }
-
   int _ballsBowledInCurrentOver(String overText) {
     final parts = overText.split('.');
     if (parts.length < 2) return 0;
@@ -286,25 +278,139 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     return digits;
   }
 
-  List<String> _currentOverBalls(List<String> allBalls, String overText) {
-    if (allBalls.isEmpty) return const [];
-    final legalTarget = _ballsBowledInCurrentOver(overText);
-    if (legalTarget == 0) {
-      return allBalls.length <= 6
-          ? List<String>.from(allBalls)
-          : allBalls.sublist(allBalls.length - 6);
+  List<String> _extractBallsList(dynamic raw) {
+    if (raw is List) {
+      return raw
+          .map((e) => e.toString().trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
     }
-    final collected = <String>[];
-    var legalCount = 0;
-    for (var i = allBalls.length - 1; i >= 0; i--) {
-      final token = allBalls[i].trim();
-      collected.add(token);
-      if (_isLegalBall(token)) {
-        legalCount++;
-        if (legalCount >= legalTarget) break;
+    if (raw is String && raw.trim().isNotEmpty) {
+      return raw
+          .split(RegExp(r'[\s,|]+'))
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+    }
+    return const [];
+  }
+
+  List<_OverSummary> _extractOverSummaries(
+    Map<String, dynamic> data,
+    String overText,
+  ) {
+    for (final key in const [
+      'last4overs',
+      'last_4_overs',
+      'last_overs',
+      'overs_history',
+      'over_history',
+    ]) {
+      final raw = data[key];
+      if (raw is List && raw.isNotEmpty) {
+        final parsed = <_OverSummary>[];
+        for (var i = 0; i < raw.length; i++) {
+          final entry = raw[i];
+          if (entry is! Map) continue;
+          final balls = _extractBallsList(
+            entry['balls'] ?? entry['ball'] ?? entry['over_balls'],
+          );
+          final overNum =
+              int.tryParse(
+                (entry['over'] ?? entry['over_no'] ?? '').toString().trim(),
+              ) ??
+              0;
+          final legalCount = balls.where(_isLegalBall).length;
+          final rawRuns = (entry['runs'] ?? entry['run'] ?? entry['total'] ?? '')
+              .toString()
+              .trim();
+          final runs =
+              int.tryParse(rawRuns) ??
+              balls.fold<int>(0, (sum, b) => sum + _ballRuns(b));
+          parsed.add(
+            _OverSummary(
+              overNumber: overNum,
+              balls: balls,
+              runs: runs,
+              legalCount: legalCount,
+              isCurrent: i == raw.length - 1,
+            ),
+          );
+        }
+        if (parsed.isNotEmpty) return parsed;
       }
     }
-    return collected.reversed.toList();
+
+    final balls = _extractBallsList(
+      data['last36ball'] ?? data['last_36_ball'] ?? data['last_balls'],
+    );
+    return _buildOverSummaries(balls, overText);
+  }
+
+  List<_OverSummary> _buildOverSummaries(
+    List<String> allBalls,
+    String overText,
+  ) {
+    final completedOvers = int.tryParse(overText.split('.').first.trim()) ?? 0;
+    final currentBallsCount = _ballsBowledInCurrentOver(overText);
+    final latestOverNumber = currentBallsCount > 0
+        ? completedOvers + 1
+        : completedOvers;
+
+    if (allBalls.isEmpty) {
+      return [
+        _OverSummary(
+          overNumber: latestOverNumber,
+          balls: const [],
+          runs: 0,
+          legalCount: 0,
+          isCurrent: true,
+        ),
+      ];
+    }
+
+    final summaries = <_OverSummary>[];
+    var cursor = allBalls.length - 1;
+    var overNumber = latestOverNumber;
+    var isFirst = true;
+
+    while (cursor >= 0) {
+      final targetLegal = isFirst && currentBallsCount > 0
+          ? currentBallsCount
+          : 6;
+      final group = <String>[];
+      var legalCount = 0;
+
+      while (cursor >= 0) {
+        final token = allBalls[cursor].trim();
+        cursor--;
+        group.add(token);
+        if (_isLegalBall(token)) {
+          legalCount++;
+          if (legalCount >= targetLegal) break;
+        }
+      }
+
+      final chronological = group.reversed.toList();
+      final totalRuns = chronological.fold<int>(
+        0,
+        (sum, ball) => sum + _ballRuns(ball),
+      );
+      summaries.add(
+        _OverSummary(
+          overNumber: overNumber > 0 ? overNumber : 0,
+          balls: chronological,
+          runs: totalRuns,
+          legalCount: legalCount,
+          isCurrent: isFirst,
+        ),
+      );
+
+      overNumber--;
+      isFirst = false;
+    }
+
+    return summaries.reversed.toList();
   }
 
   List<String> _yetToBatNames(dynamic raw) {
@@ -441,27 +547,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     final bowler = _liveMap(
       data['bolwer'] ?? data['bowler'] ?? data['last_bolwer'],
     );
-    final balls =
-        (data['last36ball'] as List?)
-            ?.map((e) => e.toString().trim())
-            .where((e) => e.isNotEmpty)
-            .toList() ??
-        [];
-    final currentOverBalls = _currentOverBalls(balls, over);
-    final overRunTotal = currentOverBalls.fold<int>(
-      0,
-      (sum, ball) => sum + _ballRuns(ball),
-    );
-    final overDisplay = over.isEmpty
-        ? '–'
-        : _parseOverNumber(over).toString();
-    final leftCounter = _liveText(
-      'last_over_runs',
-      _liveText(
-        'prev_over_runs',
-        _liveText('current_inning', '1'),
-      ),
-    );
+    final overSummaries = _extractOverSummaries(data, over);
 
     final latestUpdate = _liveText('first_circle');
     final isBallStart = latestUpdate.toLowerCase() == 'ball';
@@ -604,65 +690,36 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
               ),
             ),
 
-            // Current Over Strip
+            // Horizontally Scrollable Overs Strip
             _livePanel(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
               Row(
                 children: [
-                  SizedBox(
-                    width: 20,
-                    child: Text(
-                      leftCounter,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: Color(0xFF222222),
-                      ),
-                    ),
-                  ),
-                  Container(
-                    width: 1,
-                    height: 22,
-                    margin: const EdgeInsets.symmetric(horizontal: 10),
-                    color: const Color(0xFFDADDE2),
-                  ),
-                  Text(
-                    'Over $overDisplay',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: Color(0xFF222222),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
                   Expanded(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Row(
-                        children: [
-                          for (var i = 0; i < 6; i++)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 5),
-                              child: _overBallCircle(
-                                i < currentOverBalls.length
-                                    ? currentOverBalls[i]
-                                    : '',
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Text(
-                      '= $overRunTotal',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: Color(0xFF222222),
+                    child: ScrollConfiguration(
+                      behavior: const _OversScrollBehavior(),
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        reverse: true,
+                        physics: const BouncingScrollPhysics(
+                          parent: AlwaysScrollableScrollPhysics(),
+                        ),
+                        child: Row(
+                          children: [
+                            for (var i = 0; i < overSummaries.length; i++) ...[
+                              if (i > 0)
+                                Container(
+                                  width: 1,
+                                  height: 22,
+                                  margin: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                  ),
+                                  color: const Color(0xFFDADDE2),
+                                ),
+                              _overSummaryItem(overSummaries[i], over.isEmpty),
+                            ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -915,6 +972,51 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _overSummaryItem(_OverSummary summary, bool overMissing) {
+    final overLabel = overMissing && summary.overNumber == 0
+        ? '–'
+        : summary.overNumber.toString();
+    final emptySlots = summary.isCurrent
+        ? (6 - summary.legalCount).clamp(0, 6)
+        : 0;
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          'Over $overLabel',
+          style: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            color: Color(0xFF222222),
+          ),
+        ),
+        const SizedBox(width: 8),
+        for (final ball in summary.balls)
+          Padding(
+            padding: const EdgeInsets.only(right: 5),
+            child: _overBallCircle(ball),
+          ),
+        for (var i = 0; i < emptySlots; i++)
+          Padding(
+            padding: const EdgeInsets.only(right: 5),
+            child: _overBallCircle(''),
+          ),
+        Padding(
+          padding: const EdgeInsets.only(left: 2),
+          child: Text(
+            '= ${summary.runs}',
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              color: Color(0xFF222222),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -2334,6 +2436,35 @@ class _SquadTabWatcherState extends State<_SquadTabWatcher> {
 
   @override
   Widget build(BuildContext context) => widget.child;
+}
+
+class _OversScrollBehavior extends MaterialScrollBehavior {
+  const _OversScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => {
+    PointerDeviceKind.touch,
+    PointerDeviceKind.mouse,
+    PointerDeviceKind.trackpad,
+    PointerDeviceKind.stylus,
+    PointerDeviceKind.unknown,
+  };
+}
+
+class _OverSummary {
+  final int overNumber;
+  final List<String> balls;
+  final int runs;
+  final int legalCount;
+  final bool isCurrent;
+
+  const _OverSummary({
+    required this.overNumber,
+    required this.balls,
+    required this.runs,
+    required this.legalCount,
+    required this.isCurrent,
+  });
 }
 
 class _LiveBannerIndicator extends StatefulWidget {
