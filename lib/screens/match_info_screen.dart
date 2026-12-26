@@ -22,7 +22,11 @@ class MatchInfoScreen extends StatefulWidget {
 class _MatchInfoScreenState extends State<MatchInfoScreen> {
   Map<String, dynamic>? _match;
   String _venueImage = '';
+  dynamic _squadData;
   bool _venueLoading = false;
+  bool _squadLoading = false;
+  bool _squadError = false;
+  bool _squadRequested = false;
   bool _loading = true;
   bool _fetching = false;
 
@@ -92,6 +96,262 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
   String _text(String key, [String fallback = '']) {
     final value = _match?[key]?.toString().trim() ?? '';
     return value.isEmpty ? fallback : value;
+  }
+
+  bool get _isLive {
+    final status = _text('match_status').toLowerCase();
+    return status.contains('live') || status.contains('in progress');
+  }
+
+  int get _squadTabIndex => _isLive ? 2 : 1;
+
+  Future<void> _loadSquads() async {
+    if (_squadLoading || _squadRequested) return;
+    setState(() {
+      _squadLoading = true;
+      _squadError = false;
+      _squadRequested = true;
+    });
+    try {
+      final data = await ApiService().fetchSquads(widget.matchId);
+      if (!mounted) return;
+      setState(() {
+        _squadData = data;
+        _squadLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _squadLoading = false;
+        _squadError = true;
+        _squadRequested = false;
+      });
+      debugPrint('Unable to load squads: $error');
+    }
+  }
+
+  List<Map<String, dynamic>> _playerMaps(dynamic value) {
+    if (value is List) {
+      return value.expand(_playerMaps).toList();
+    }
+    if (value is Map) {
+      final map = Map<String, dynamic>.from(value);
+      final playerCollections = [
+        'players',
+        'playingXI',
+        'playing_xi',
+        'playing 11',
+        'player_list',
+        'players_list',
+        'team_players',
+        'squad',
+        'squad_list',
+        'player',
+        'data',
+      ];
+      final nestedPlayers = <Map<String, dynamic>>[];
+      for (final key in playerCollections) {
+        final nested = map[key];
+        if (nested is Map || nested is List) {
+          nestedPlayers.addAll(_playerMaps(nested));
+        }
+      }
+      if (nestedPlayers.isNotEmpty) return nestedPlayers;
+
+      final playerName =
+          [
+                'player_name',
+                'full_name',
+                'fullName',
+                'name',
+                'short_name',
+                'shortName',
+                'title',
+              ]
+              .map((key) => map[key]?.toString().trim() ?? '')
+              .firstWhere((name) => name.isNotEmpty, orElse: () => '');
+      final hasPlayerDetails = const [
+        'id',
+        'player_id',
+        'playerId',
+        'pid',
+        'player_role',
+        'play_role',
+        'playing_role',
+        'role',
+        'role_name',
+        'type',
+        'player_img',
+        'player_image',
+        'image_url',
+      ].any(map.containsKey);
+      if (playerName.isNotEmpty && hasPlayerDetails) {
+        return [map];
+      }
+      return map.entries
+          .where(
+            (entry) => !const {
+              'team_id',
+              'teamId',
+              'team_name',
+              'teamName',
+              'short',
+              'short_name',
+            }.contains(entry.key),
+          )
+          .map((entry) => entry.value)
+          .expand(_playerMaps)
+          .toList();
+    }
+    if (value is String) {
+      final name = value.trim();
+      return name.isEmpty
+          ? const []
+          : [
+              {'name': name},
+            ];
+    }
+    return const [];
+  }
+
+  String _normalizeSquadValue(dynamic value) =>
+      value?.toString().trim().toLowerCase().replaceAll(
+        RegExp(r'[^a-z0-9]'),
+        '',
+      ) ??
+      '';
+
+  List<String> _squadTeamAliases(String side) {
+    final isTeamA = side == 'team_a';
+    return [
+      side,
+      isTeamA ? 'team1' : 'team2',
+      isTeamA ? 'team_1' : 'team_2',
+      _text('${side}_id'),
+      _text(side),
+      _text('${side}_short'),
+    ].map(_normalizeSquadValue).where((value) => value.isNotEmpty).toList();
+  }
+
+  bool _isSquadTeam(dynamic value, String side) {
+    final candidate = _normalizeSquadValue(value);
+    return candidate.isNotEmpty &&
+        _squadTeamAliases(side)
+            .any((alias) => candidate == alias || candidate.contains(alias));
+  }
+
+  List<Map<String, dynamic>> _teamPlayersFrom(dynamic value, String side) {
+    if (value is List) {
+      final teamMaps = value.whereType<Map>().toList();
+      if (teamMaps.length >= 2 &&
+          teamMaps.any(
+            (team) => team.keys.any(
+              (key) => const {
+                'players',
+                'playingxi',
+                'playing_xi',
+                'playing11',
+                'squad',
+              }.contains(key.toString().toLowerCase()),
+            ),
+          )) {
+        final matchingTeams = teamMaps.where((team) {
+          final labels = [
+            team['team_id'],
+            team['teamId'],
+            team['id'],
+            team['team_name'],
+            team['teamName'],
+            team['team'],
+            team['name'],
+            team['short'],
+            team['short_name'],
+          ];
+          return labels.any((label) => _isSquadTeam(label, side));
+        }).toList();
+        final index = side == 'team_a' ? 0 : 1;
+        final team = matchingTeams.isNotEmpty
+            ? matchingTeams.first
+            : teamMaps[index];
+        return _playerMaps(team);
+      }
+      return const [];
+    }
+    if (value is! Map) return const [];
+
+    final map = Map<String, dynamic>.from(value);
+    final aliases = _squadTeamAliases(side);
+    for (final entry in map.entries) {
+      final key = _normalizeSquadValue(entry.key);
+      if ((entry.value is Map || entry.value is List) &&
+          aliases.any((alias) => key == alias || key.contains(alias))) {
+        final players = _playerMaps(entry.value);
+        if (players.isNotEmpty) return players;
+      }
+    }
+
+    final teams = map['teams'] ?? map['team_list'] ?? map['teamList'];
+    if (teams is List) {
+      final players = _teamPlayersFrom(teams, side);
+      if (players.isNotEmpty) return players;
+    }
+
+    final labels = [
+      map['team_id'],
+      map['id'],
+      map['team_name'],
+      map['team'],
+      map['name'],
+      map['short'],
+      map['short_name'],
+    ];
+    if (labels.any((label) => _isSquadTeam(label, side))) {
+      final players = _playerMaps(map);
+      if (players.isNotEmpty) return players;
+    }
+
+    for (final nested in map.values) {
+      final players = _teamPlayersFrom(nested, side);
+      if (players.isNotEmpty) return players;
+    }
+    return const [];
+  }
+
+  List<Map<String, dynamic>> _playersFor(String side) {
+    final data = _squadData;
+    final teamPlayers = _teamPlayersFrom(data, side);
+    if (teamPlayers.isNotEmpty) return teamPlayers;
+
+    final aliases = _squadTeamAliases(side);
+    final allPlayers = _playerMaps(data);
+    final matchingPlayers = allPlayers.where((player) {
+      final teamValues = [
+        player['team_id'],
+        player['teamId'],
+        player['team_name'],
+        player['teamName'],
+        player['team'],
+        player['team_short'],
+      ].map(_normalizeSquadValue);
+      return teamValues.any((value) => aliases.any((alias) => value == alias));
+    }).toList();
+    if (matchingPlayers.isNotEmpty) return matchingPlayers;
+
+    // Some responses return one unlabelled player list in team order.
+    if (allPlayers.length >= 2 &&
+        allPlayers.every(
+          (player) =>
+              !player.containsKey('team_id') &&
+              !player.containsKey('teamId') &&
+              !player.containsKey('team_name') &&
+              !player.containsKey('teamName'),
+        )) {
+      final split = (allPlayers.length / 2).ceil();
+      return side == 'team_a'
+          ? allPlayers.take(split).toList()
+          : allPlayers.skip(split).toList();
+    }
+    return const [];
   }
 
   String get _date {
@@ -203,93 +463,105 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 5,
-      initialIndex: widget.initialTab,
-      child: Scaffold(
-        appBar: AppBar(
-          backgroundColor: Colors.white,
-          surfaceTintColor: Colors.white,
-          centerTitle: true,
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-          title: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
+    final tabCount = _isLive ? 7 : 6;
+    final requestedIndex = _isLive && widget.initialTab > 0
+        ? widget.initialTab + 1
+        : widget.initialTab;
+    final initialIndex = requestedIndex.clamp(0, tabCount - 1);
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.white,
+        centerTitle: true,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        title: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              _text('series', 'Match info'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppColors.primary,
+              ),
+            ),
+            if (_match != null)
               Text(
-                _text('series', 'Match info'),
+                '${_text('matchs')} match, ${_text('place')}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.primary,
+                  color: AppColors.secondary,
                 ),
               ),
-              if (_match != null)
-                Text(
-                  '${_text('matchs')} match, ${_text('place')}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    color: AppColors.secondary,
-                  ),
-                ),
-            ],
-          ),
-          actions: [
-            Builder(
-              builder: (buttonContext) => IconButton(
-                tooltip: 'Share match',
-                onPressed: _match == null ? null : () => _share(buttonContext),
-                icon: const Icon(Icons.share_outlined),
-              ),
-            ),
           ],
         ),
-        body: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : _match == null
-            ? Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('Unable to load match info.'),
-                    TextButton(onPressed: _fetch, child: const Text('Retry')),
-                  ],
-                ),
-              )
-            : Column(
+        actions: [
+          Builder(
+            builder: (buttonContext) => IconButton(
+              tooltip: 'Share match',
+              onPressed: _match == null ? null : () => _share(buttonContext),
+              icon: const Icon(Icons.share_outlined),
+            ),
+          ),
+        ],
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _match == null
+          ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Unable to load match info.'),
+                  TextButton(onPressed: _fetch, child: const Text('Retry')),
+                ],
+              ),
+            )
+          : DefaultTabController(
+              key: ValueKey('$_isLive-$initialIndex'),
+              length: tabCount,
+              initialIndex: initialIndex,
+              child: Column(
                 children: [
                   _teamHeader(),
-                  const TabBar(
+                  TabBar(
                     isScrollable: true,
                     tabAlignment: TabAlignment.start,
                     labelColor: AppColors.primary,
                     unselectedLabelColor: AppColors.secondary,
                     indicatorColor: AppColors.appPrimary,
-                    labelStyle: TextStyle(
+                    labelStyle: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
+                    onTap: (index) {
+                      if (index == _squadTabIndex) _loadSquads();
+                    },
                     tabs: [
-                      Tab(text: 'INFO'),
-                      Tab(text: 'SQUAD'),
-                      Tab(text: 'COMMENTARY'),
-                      Tab(text: 'SCORE CARD'),
-                      Tab(text: 'POINTS TABLE'),
-                      Tab(text: 'ODDS HISTORY'),
+                      const Tab(text: 'INFO'),
+                      if (_isLive) const Tab(text: 'LIVE'),
+                      const Tab(text: 'SQUAD'),
+                      const Tab(text: 'COMMENTARY'),
+                      const Tab(text: 'SCORE CARD'),
+                      const Tab(text: 'POINTS TABLE'),
+                      const Tab(text: 'ODDS HISTORY'),
                     ],
                   ),
                   Expanded(
                     child: TabBarView(
                       children: [
                         _infoTable(),
+                        if (_isLive)
+                          const Center(child: Text('Live match information')),
+                        _squadTab(),
                         for (final name in [
-                          'Squad',
                           'Commentary',
                           'Score card',
                           'Points table',
@@ -308,7 +580,235 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                   ),
                 ],
               ),
+            ),
+    );
+  }
+
+  Widget _squadTab() {
+    if (_squadLoading) return const Center(child: CircularProgressIndicator());
+    if (_squadError) {
+      return Center(
+        child: TextButton(
+          onPressed: _loadSquads,
+          child: const Text('Unable to load squads. Tap to retry.'),
+        ),
+      );
+    }
+    if (!_squadRequested) {
+      return Center(
+        child: TextButton(
+          onPressed: _loadSquads,
+          child: const Text('Load team squads'),
+        ),
+      );
+    }
+
+    final teamA = _playersFor('team_a');
+    final teamB = _playersFor('team_b');
+    if (teamA.isEmpty && teamB.isEmpty) {
+      return const Center(
+        child: Text(
+          'No squad information available.',
+          style: TextStyle(color: AppColors.secondary),
+        ),
+      );
+    }
+
+    return Container(
+      color: const Color(0xFFF7F7F7),
+      child: Column(
+        children: [
+          Container(
+            color: Colors.white,
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+            child: Row(
+              children: [
+                _squadTeamAvatar('team_a_img'),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    _text('team_a_short', 'TEAM A'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    _text('team_b_short', 'TEAM B'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                _squadTeamAvatar('team_b_img'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 5),
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Text(
+              'Team Squad',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              itemCount: teamA.length > teamB.length
+                  ? teamA.length
+                  : teamB.length,
+              itemBuilder: (context, index) => _squadRow(
+                index < teamA.length ? teamA[index] : null,
+                index < teamB.length ? teamB[index] : null,
+              ),
+            ),
+          ),
+        ],
       ),
+    );
+  }
+
+  Widget _squadTeamAvatar(String imageKey) {
+    final imageUrl = _text(imageKey);
+    return CircleAvatar(
+      radius: 17,
+      backgroundColor: const Color(0xFFD6D6D6),
+      backgroundImage: imageUrl.startsWith('http')
+          ? NetworkImage(imageUrl)
+          : null,
+    );
+  }
+
+  Widget _squadRow(
+    Map<String, dynamic>? playerA,
+    Map<String, dynamic>? playerB,
+  ) {
+    return Container(
+      height: 60,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(bottom: BorderSide(color: AppColors.border)),
+      ),
+      child: Row(
+        children: [
+          Expanded(child: _playerCell(playerA, imageFirst: true)),
+          const VerticalDivider(
+            width: 1,
+            thickness: 1,
+            color: AppColors.border,
+          ),
+          Expanded(child: _playerCell(playerB, imageFirst: false)),
+        ],
+      ),
+    );
+  }
+
+  Widget _playerCell(Map<String, dynamic>? player, {required bool imageFirst}) {
+    if (player == null) return const SizedBox.expand();
+    String value(List<String> keys) {
+      for (final key in keys) {
+        final text = player[key]?.toString().trim() ?? '';
+        if (text.isNotEmpty) return text;
+      }
+      return '';
+    }
+
+    final name = value(const [
+      'player_name',
+      'player_full_name',
+      'full_name',
+      'fullName',
+      'name',
+      'short_name',
+      'shortName',
+      'title',
+      'player',
+    ]);
+    final role = value(const [
+      'player_role',
+      'play_role',
+      'playing_role',
+      'playingRole',
+      'role',
+      'role_name',
+      'type',
+    ]);
+    final imageUrl = value(const [
+      'player_img',
+      'player_image',
+      'player_image_url',
+      'playerImage',
+      'image_url',
+      'imageUrl',
+      'image',
+      'img',
+      'photo',
+      'faceimageid',
+      'imageId',
+    ]);
+    final avatar = CircleAvatar(
+      radius: 15,
+      backgroundColor: const Color(0xFFD6D6D6),
+      backgroundImage: imageUrl.startsWith('http')
+          ? NetworkImage(imageUrl)
+          : null,
+      child: imageUrl.isEmpty ? const SizedBox.shrink() : null,
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Row(
+        children: imageFirst
+            ? [
+                avatar,
+                const SizedBox(width: 10),
+                Expanded(child: _playerLabels(name, role)),
+              ]
+            : [
+                Expanded(child: _playerLabels(name, role, alignRight: true)),
+                const SizedBox(width: 10),
+                avatar,
+              ],
+      ),
+    );
+  }
+
+  Widget _playerLabels(String name, String role, {bool alignRight = false}) {
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: alignRight
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
+      children: [
+        Text(
+          name.isEmpty ? '—' : name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+            color: AppColors.primary,
+          ),
+        ),
+        if (role.isNotEmpty)
+          Text(
+            role,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w400,
+              fontStyle: FontStyle.italic,
+              color: AppColors.secondary,
+            ),
+          ),
+      ],
     );
   }
 

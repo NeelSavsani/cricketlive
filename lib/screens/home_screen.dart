@@ -112,6 +112,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
+  List get _liveMatches {
+    final data = _matchesData?['data'];
+    if (data is! List) return const [];
+    return data.where((match) {
+      final status = match is Map
+          ? match['match_status']?.toString().toLowerCase() ?? ''
+          : '';
+      return status.contains('live');
+    }).toList();
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
@@ -198,9 +209,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         indicatorWeight: 4,
                         indicatorSize: TabBarIndicatorSize.label,
                         dividerColor: Colors.transparent,
-                        tabs: const [
-                          Tab(text: 'FEATURED'),
-                          Tab(text: 'LIVE'),
+                        tabs: [
+                          const Tab(text: 'FEATURED'),
+                          Tab(text: 'LIVE(${_liveMatches.length})'),
                         ],
                       ),
                     ),
@@ -224,14 +235,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return TabBarView(
       children: [
         _buildMatchList(matches, showNews: true, status: status),
-        _buildMatchList(
-          matches.where((match) {
-            final matchStatus =
-                match['match_status']?.toString().toLowerCase() ?? '';
-            return matchStatus.contains('live');
-          }).toList(),
-          status: status,
-        ),
+        _buildMatchList(_liveMatches, useLiveCardLayout: true, status: status),
       ],
     );
   }
@@ -239,6 +243,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget _buildMatchList(
     List matches, {
     bool showNews = false,
+    bool useLiveCardLayout = false,
     Widget? status,
   }) {
     return RefreshIndicator(
@@ -274,7 +279,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ),
               )
             else
-              MatchCarousel(key: ValueKey(matches.length), matches: matches),
+              MatchCarousel(
+                key: ValueKey(matches.length),
+                matches: matches,
+                useLiveCardLayout: useLiveCardLayout,
+              ),
             if (showNews) ...[
               const SizedBox(height: 24),
               Padding(
@@ -351,8 +360,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
 class MatchCarousel extends StatefulWidget {
   final List matches;
+  final bool useLiveCardLayout;
 
-  const MatchCarousel({super.key, required this.matches});
+  const MatchCarousel({
+    super.key,
+    required this.matches,
+    this.useLiveCardLayout = false,
+  });
 
   @override
   State<MatchCarousel> createState() => _MatchCarouselState();
@@ -406,7 +420,10 @@ class _MatchCarouselState extends State<MatchCarousel> {
                 padding: const EdgeInsets.symmetric(
                   horizontal: _carouselPageInset,
                 ),
-                child: MatchCard(match: match),
+                child: MatchCard(
+                  match: match,
+                  useLiveCardLayout: widget.useLiveCardLayout,
+                ),
               );
             },
           ),
@@ -439,8 +456,13 @@ class _MatchCarouselState extends State<MatchCarousel> {
 
 class MatchCard extends StatelessWidget {
   final Map<String, dynamic> match;
+  final bool useLiveCardLayout;
 
-  const MatchCard({super.key, required this.match});
+  const MatchCard({
+    super.key,
+    required this.match,
+    this.useLiveCardLayout = false,
+  });
 
   void _openMatch(BuildContext context, {int initialTab = 0}) {
     final id = match['match_id']?.toString() ?? '';
@@ -551,6 +573,85 @@ class MatchCard extends StatelessWidget {
     return '';
   }
 
+  String _teamSide(dynamic value) {
+    final team = _text(value).toLowerCase();
+    if (team.isEmpty) return '';
+    if (team == _text(match['team_a_id']).toLowerCase() ||
+        team == _text(match['team_a']).toLowerCase() ||
+        team == _text(match['team_a_short']).toLowerCase()) {
+      return 'A';
+    }
+    if (team == _text(match['team_b_id']).toLowerCase() ||
+        team == _text(match['team_b']).toLowerCase() ||
+        team == _text(match['team_b_short']).toLowerCase()) {
+      return 'B';
+    }
+    return '';
+  }
+
+  int? _currentInning() {
+    final value = match['current_inning'];
+    if (value is num) return value.toInt();
+    final text = _text(value);
+    final numeric = int.tryParse(text);
+    if (numeric != null) return numeric;
+    final found = RegExp(r'\d+').firstMatch(text);
+    return found == null ? null : int.tryParse(found.group(0)!);
+  }
+
+  String _liveSummary() {
+    if (!isLive) return '';
+    final inning = _currentInning();
+    final teamAInnings = _getInnings(match['team_a_score']);
+    final teamBInnings = _getInnings(match['team_b_score']);
+    final firstInnings =
+        inning == 1 ||
+        (inning == null && (teamAInnings == null || teamBInnings == null));
+
+    if (firstInnings) {
+      final bowlingTeam = match['balling_team'] ?? match['bowling_team'];
+      final side = _teamSide(bowlingTeam);
+      final name = side == 'A'
+          ? _text(match['team_a_short'], _text(match['team_a']))
+          : side == 'B'
+          ? _text(match['team_b_short'], _text(match['team_b']))
+          : _text(bowlingTeam);
+      return name.isEmpty ? '' : '$name opted to bowl';
+    }
+
+    final battingSide = _teamSide(
+      match['batting_team_id'] ??
+          match['current_batting_team_id'] ??
+          match['batting_team'],
+    );
+    final battingName = battingSide == 'A'
+        ? _text(match['team_a_short'], _text(match['team_a']))
+        : battingSide == 'B'
+        ? _text(match['team_b_short'], _text(match['team_b']))
+        : _text(match['batting_team']);
+    if (battingName.isEmpty) return '';
+
+    final requirement = _text(match['need_run_ball']);
+    final numbers = RegExp(r'\d+')
+        .allMatches(requirement)
+        .map((match) => match.group(0)!)
+        .toList();
+    final runs = numbers.isNotEmpty
+        ? numbers[0]
+        : _text(
+            match['need_run'] ?? match['need_runs'] ?? match['runs_needed'],
+          );
+    final balls = numbers.length > 1
+        ? numbers[1]
+        : _text(
+            match['need_ball'] ??
+                match['need_balls'] ??
+                match['balls_remaining'],
+          );
+    if (runs.isEmpty || balls.isEmpty) return '';
+    return '$battingName needs $runs in $balls balls';
+  }
+
   String _score(dynamic value, String teamName) {
     final innings = _getInnings(value);
 
@@ -631,6 +732,7 @@ class MatchCard extends StatelessWidget {
         difference != null && difference > const Duration(hours: 24);
 
     final tossDecision = _tossDecision();
+    final liveSummary = _liveSummary();
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -661,14 +763,16 @@ class MatchCard extends StatelessWidget {
                             color: AppColors.primary,
                           ),
                         ),
-                        const SizedBox(height: 3),
-                        Text(
-                          '$matchNumber - $matchDate - $matchTime',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppColors.secondary,
+                        if (!useLiveCardLayout) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            '$matchNumber - $matchDate - $matchTime',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.secondary,
+                            ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ),
@@ -681,124 +785,245 @@ class MatchCard extends StatelessWidget {
               ),
             ),
 
-            // Team A
-            _buildTeamRow(
-              teamName: teamA,
-              score: teamAScore,
-              imageUrl: _text(match['team_a_img']),
-              isBatting: !hideScores && battingTeam == 'A',
-            ),
-
-            const SizedBox(height: 9),
-
-            // Team B
-            _buildTeamRow(
-              teamName: teamB,
-              score: teamBScore,
-              imageUrl: _text(match['team_b_img']),
-              isBatting: !hideScores && battingTeam == 'B',
-            ),
-
-            const SizedBox(height: 12),
-
-            // Match schedule, countdown, toss or result
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: showCountdown && tossDecision.isNotEmpty
-                  ? Text(
-                      tossDecision,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.result,
-                      ),
-                    )
-                  : showCountdown
-                  ? CountdownText(targetTime: matchDateTime!)
-                  : showDaysSchedule
-                  ? Text(
-                      _getScheduleText(matchDateTime!, context),
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Colors.red,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    )
-                  : Text(
-                      isLive ? 'Match in progress' : result,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: AppColors.result,
-                      ),
-                    ),
-            ),
-
-            const SizedBox(height: 7),
-
-            const Divider(height: 1, thickness: 0.8, color: AppColors.border),
-
-            SizedBox(
-              height: 34,
-              child: Row(
-                children: [
-                  if (isLive)
+            if (useLiveCardLayout && isLive) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                child: Row(
+                  children: [
+                    Expanded(child: _liveTeam('A', alignRight: false)),
                     Container(
-                      margin: const EdgeInsets.only(left: 12),
+                      margin: const EdgeInsets.symmetric(horizontal: 5),
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
+                        horizontal: 8,
+                        vertical: 4,
                       ),
                       decoration: BoxDecoration(
                         color: AppColors.appPrimary.withValues(alpha: 0.3),
                         borderRadius: BorderRadius.circular(5),
                       ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.circle, color: Colors.white, size: 7),
-                          SizedBox(width: 5),
-                          Text(
-                            'LIVE',
-                            style: TextStyle(
-                              color: AppColors.appPrimary,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
+                      child: const Text(
+                        '● Live',
+                        style: TextStyle(
+                          color: AppColors.appPrimary,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-
-                  const Spacer(),
-
-                  TextButton(
-                    onPressed: () => _openMatch(context, initialTab: 4),
-                    style: TextButton.styleFrom(
-                      foregroundColor: AppColors.secondary,
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                    ),
-                    child: const Text(
-                      'POINTS TABLE',
-                      style: TextStyle(fontSize: 10),
-                    ),
-                  ),
-
-                  TextButton(
-                    onPressed: () => _openMatch(context, initialTab: 3),
-                    style: TextButton.styleFrom(
-                      foregroundColor: AppColors.secondary,
-                      padding: const EdgeInsets.only(left: 5, right: 12),
-                    ),
-                    child: const Text(
-                      'SCORE CARD',
-                      style: TextStyle(fontSize: 10),
-                    ),
-                  ),
-                ],
+                    Expanded(child: _liveTeam('B', alignRight: true)),
+                  ],
+                ),
               ),
-            ),
+              const SizedBox(height: 42),
+              const Divider(height: 1, thickness: 0.8, color: AppColors.border),
+              SizedBox(
+                height: 33,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.circle,
+                        color: AppColors.appPrimary,
+                        size: 7,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          liveSummary,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: AppColors.secondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ] else ...[
+              _buildTeamRow(
+                teamName: teamA,
+                score: teamAScore,
+                imageUrl: _text(match['team_a_img']),
+                isBatting: !hideScores && battingTeam == 'A',
+              ),
+              const SizedBox(height: 9),
+              _buildTeamRow(
+                teamName: teamB,
+                score: teamBScore,
+                imageUrl: _text(match['team_b_img']),
+                isBatting: !hideScores && battingTeam == 'B',
+              ),
+              const SizedBox(height: 12),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: showCountdown && tossDecision.isNotEmpty
+                    ? Text(
+                        tossDecision,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.result,
+                        ),
+                      )
+                    : showCountdown
+                    ? CountdownText(targetTime: matchDateTime!)
+                    : showDaysSchedule
+                    ? Text(
+                        _getScheduleText(matchDateTime!, context),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.red,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      )
+                    : Text(
+                        isLive && liveSummary.isNotEmpty ? liveSummary : result,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.result,
+                        ),
+                      ),
+              ),
+              const SizedBox(height: 7),
+              const Divider(height: 1, thickness: 0.8, color: AppColors.border),
+              SizedBox(
+                height: 34,
+                child: Row(
+                  children: [
+                    if (isLive)
+                      Container(
+                        margin: const EdgeInsets.only(left: 12),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.appPrimary.withValues(alpha: 0.3),
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.circle,
+                              color: AppColors.appPrimary,
+                              size: 7,
+                            ),
+                            SizedBox(width: 5),
+                            Text(
+                              'LIVE',
+                              style: TextStyle(
+                                color: AppColors.appPrimary,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    const Spacer(),
+                    TextButton(
+                      onPressed: () => _openMatch(context, initialTab: 4),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.secondary,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                      ),
+                      child: const Text(
+                        'POINTS TABLE',
+                        style: TextStyle(fontSize: 10),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => _openMatch(context, initialTab: 3),
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppColors.secondary,
+                        padding: const EdgeInsets.only(left: 5, right: 12),
+                      ),
+                      child: const Text(
+                        'SCORE CARD',
+                        style: TextStyle(fontSize: 10),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ],
         ),
       ),
+    );
+  }
+
+  Widget _liveTeam(String side, {required bool alignRight}) {
+    final isTeamA = side == 'A';
+    final fullName = _text(match[isTeamA ? 'team_a' : 'team_b']);
+    final shortName = _text(
+      match[isTeamA ? 'team_a_short' : 'team_b_short'],
+      fullName,
+    );
+    final innings = _getInnings(
+      match[isTeamA ? 'team_a_score' : 'team_b_score'],
+    );
+    final bowlingSide = _teamSide(
+      match['balling_team'] ?? match['bowling_team'],
+    );
+    final score = innings == null
+        ? (bowlingSide == side ? 'BALL' : '')
+        : '${innings['score'] ?? 0}-${innings['wicket'] ?? 0}';
+    final overs = innings?['over']?.toString() ?? '';
+    final imageUrl = _text(match[isTeamA ? 'team_a_img' : 'team_b_img']);
+    final avatar = CircleAvatar(
+      radius: 21,
+      backgroundColor: const Color(0xFFD6D6D6),
+      backgroundImage: imageUrl.isEmpty ? null : NetworkImage(imageUrl),
+      child: imageUrl.isEmpty
+          ? const Icon(Icons.sports_cricket, size: 18, color: Colors.white)
+          : null,
+    );
+    final details = Column(
+      crossAxisAlignment: alignRight
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text(
+          shortName,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            color: AppColors.primary,
+          ),
+        ),
+        if (score.isNotEmpty)
+          Text(
+            score,
+            maxLines: 1,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.primary,
+            ),
+          ),
+        if (overs.isNotEmpty)
+          Text(
+            '$overs Overs',
+            maxLines: 1,
+            style: const TextStyle(fontSize: 9, color: AppColors.secondary),
+          ),
+      ],
+    );
+    return Row(
+      mainAxisAlignment: alignRight
+          ? MainAxisAlignment.end
+          : MainAxisAlignment.start,
+      children: alignRight
+          ? [Flexible(child: details), const SizedBox(width: 7), avatar]
+          : [avatar, const SizedBox(width: 7), Flexible(child: details)],
     );
   }
 

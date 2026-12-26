@@ -73,4 +73,14 @@ class ApiService {
     }
     throw const FormatException('Invalid venue details');
   }
+
+  Future<dynamic> fetchSquads(String matchId) async {
+    final body = _jsonObject(
+      await _client.fetchSquads(_apiKey, _host, matchId),
+    );
+    if (body['status'] != true) {
+      throw Exception(body['msg'] ?? 'Failed to load squads');
+    }
+    return body['data'];
+  }
 }
