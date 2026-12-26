@@ -105,11 +105,88 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     return value.isEmpty ? fallback : value;
   }
 
+  String _tossTableValue() {
+    String firstValid(Iterable<String> values) {
+      for (final value in values) {
+        final text = value.trim();
+        if (text.isNotEmpty &&
+            !const {
+              '0',
+              'null',
+              'none',
+              'pending',
+              'not decided',
+              'undecided',
+            }.contains(text.toLowerCase())) {
+          return text;
+        }
+      }
+      return '';
+    }
+
+    final winner = firstValid([
+      _text('toss_winning_team'),
+      _text('toss_winner'),
+      _text('toss_won_by'),
+      _text('toss_winner_team'),
+    ]);
+    final rawToss = _text('toss');
+    final genericResult = _text('result');
+    final validGenericResult = const {
+      'bat',
+      'bowl',
+      'field',
+      'batting',
+      'bowling',
+    }.contains(genericResult.toLowerCase());
+    final decision = firstValid([
+      _text('toss_result'),
+      _text('toss_decision'),
+      _text('toss_choice'),
+      if (validGenericResult) genericResult,
+    ]);
+    if (winner.isNotEmpty && decision.isNotEmpty) {
+      final winnerLower = winner.toLowerCase();
+      final teamAId = _text('team_a_id').toLowerCase();
+      final teamBId = _text('team_b_id').toLowerCase();
+      final teamA = _text('team_a');
+      final teamB = _text('team_b');
+      final teamAShort = _text('team_a_short');
+      final teamBShort = _text('team_b_short');
+      final teamName =
+          winnerLower == teamAId ||
+              winnerLower == teamA.toLowerCase() ||
+              winnerLower == teamAShort.toLowerCase()
+          ? teamA
+          : winnerLower == teamBId ||
+                winnerLower == teamB.toLowerCase() ||
+                winnerLower == teamBShort.toLowerCase()
+          ? teamB
+          : winner;
+      final choice = decision
+          .replaceFirst(
+            RegExp(r'^(have\s+)?opted\s+to\s+', caseSensitive: false),
+            '',
+          )
+          .replaceFirst(RegExp(r'^elected\s+to\s+', caseSensitive: false), '')
+          .trim();
+      return '$teamName have won the toss and have opted to $choice';
+    }
+
+    final lowerToss = rawToss.toLowerCase();
+    if (firstValid([rawToss]).isNotEmpty &&
+        (lowerToss.contains('opted to') || lowerToss.contains('elected to'))) {
+      return rawToss;
+    }
+    return '';
+  }
+
   bool get _isLive {
     final status = _text('match_status').toLowerCase();
     return widget.isLiveMatch ||
         status.contains('live') ||
-        status.contains('in progress');
+        status.contains('in progress') ||
+        status.contains('stumps');
   }
 
   int get _squadTabIndex => _isLive ? 2 : 1;
@@ -970,9 +1047,12 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
       ('Match', _text('matchs')),
       ('Match Type', _text('match_type')),
       ('Date', _date),
-      ('Series', _text('series')),
-      ('Venue', _text('venue')),
     ];
+    final toss = _tossTableValue();
+    if (toss.isNotEmpty) rows.add(('Toss', toss));
+    rows
+      ..add(('Series', _text('series')))
+      ..add(('Venue', _text('venue')));
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.screenHorizontal),
       children: [

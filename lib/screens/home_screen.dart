@@ -119,7 +119,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final status = match is Map
           ? match['match_status']?.toString().toLowerCase() ?? ''
           : '';
-      return status.contains('live');
+      final dayStumps = match is Map
+          ? match['day_stumps']?.toString().trim() ?? ''
+          : '';
+      final hasStumps =
+          status.contains('stumps') ||
+          (dayStumps.isNotEmpty &&
+              !const {
+                '0',
+                'false',
+                'null',
+                'none',
+              }.contains(dayStumps.toLowerCase()));
+      return status.contains('live') && !hasStumps;
     }).toList();
   }
 
@@ -397,7 +409,7 @@ class _MatchCarouselState extends State<MatchCarousel> {
       mainAxisSize: MainAxisSize.min,
       children: [
         SizedBox(
-          height: 205,
+          height: widget.useLiveCardLayout ? 180 : 205,
           child: PageView.builder(
             controller: _pageController,
             itemCount: widget.matches.length == 1 ? 1 : null,
@@ -489,7 +501,71 @@ class MatchCard extends StatelessWidget {
 
   bool get isLive {
     final status = _text(match['match_status']).toLowerCase();
-    return status == 'live' || status.contains('live');
+    return status.contains('live') ||
+        status.contains('stumps') ||
+        _dayStumpsText.isNotEmpty;
+  }
+
+  bool get _isTestMatch =>
+      _text(match['match_type']).toLowerCase().contains('test') ||
+      _text(match['matchs']).toLowerCase().contains('test');
+
+  String get _dayStumpsText {
+    if (!_isTestMatch) return '';
+    final raw = _text(match['day_stumps']).trim();
+    final hasStumpsStatus = _text(match['match_status'])
+        .toLowerCase()
+        .contains('stumps');
+    if (raw.isNotEmpty &&
+        !const {'0', 'false', 'null', 'none'}.contains(raw.toLowerCase())) {
+      if (raw.toLowerCase().contains('stump')) return raw;
+      final day = int.tryParse(raw);
+      if (day != null && day > 0) return 'Day $day Stumps';
+      return hasStumpsStatus ? '$raw Stumps' : raw;
+    }
+    if (!hasStumpsStatus) return '';
+    final day = int.tryParse(_text(match['test_stumps']));
+    return day != null && day > 0 ? 'Day $day Stumps' : 'Stumps';
+  }
+
+  String get _liveBadgeText => _dayStumpsText.isNotEmpty ? 'STUMPS' : 'LIVE';
+
+  bool get hasStarted {
+    final explicitStart =
+        [
+          match['is_started'],
+          match['isStarted'],
+          match['match_started'],
+          match['matchStarted'],
+          match['started'],
+        ].any((value) {
+          final text = _text(value).toLowerCase();
+          return value == true ||
+              text == '1' ||
+              text == 'true' ||
+              text == 'yes';
+        });
+    if (explicitStart) return true;
+
+    final inning = _currentInning();
+    if (inning != null && inning > 0) return true;
+
+    final status = _text(match['match_status']).toLowerCase();
+    if (status.contains('in progress') ||
+        status.contains('innings') ||
+        status.contains('stumps')) {
+      return true;
+    }
+
+    for (final rawScore in [match['team_a_score'], match['team_b_score']]) {
+      final innings = _getInnings(rawScore);
+      if (innings == null) continue;
+      final runs = num.tryParse(innings['score']?.toString() ?? '') ?? 0;
+      final wickets = num.tryParse(innings['wicket']?.toString() ?? '') ?? 0;
+      final overs = num.tryParse(innings['over']?.toString() ?? '') ?? 0;
+      if (runs > 0 || wickets > 0 || overs > 0) return true;
+    }
+    return false;
   }
 
   Map<String, dynamic>? _getInnings(dynamic value) {
@@ -554,25 +630,84 @@ class MatchCard extends StatelessWidget {
   }
 
   String _tossDecision() {
-    final toss = _text(match['toss']);
+    final rawToss = _text(match['toss']).trim();
+    final lowerToss = rawToss.toLowerCase();
+    var winner = _firstTossValue([
+      match['toss_winning_team'],
+      match['toss_winner'],
+      match['toss_won_by'],
+      match['toss_winner_team'],
+    ]);
+    var decision = _firstTossValue([
+      match['toss_result'],
+      match['toss_decision'],
+      match['toss_choice'],
+    ]);
 
-    if (toss.isEmpty) return '';
-
-    final lowerToss = toss.toLowerCase();
-
-    if (lowerToss.contains('opted to bowl')) {
+    final tossChoice = RegExp(
+      r'(?:opted|elected)\s+to\s+(.+)$',
+      caseSensitive: false,
+    ).firstMatch(rawToss);
+    if (decision.isEmpty && tossChoice != null) {
+      decision = tossChoice.group(1)!.trim();
+    }
+    if (decision.isEmpty &&
+        const {
+          'bat',
+          'bowl',
+          'field',
+          'batting',
+          'bowling',
+        }.contains(lowerToss)) {
+      decision = rawToss;
+    }
+    if (winner.isEmpty && rawToss.isNotEmpty) {
       final teamA = _text(match['team_a']).toLowerCase();
+      final teamAShort = _text(match['team_a_short']).toLowerCase();
       final teamB = _text(match['team_b']).toLowerCase();
-
-      if (teamA.isNotEmpty && lowerToss.contains(teamA)) {
-        return '${_text(match['team_a_short'])} opted to bowl';
-      }
-
-      if (teamB.isNotEmpty && lowerToss.contains(teamB)) {
-        return '${_text(match['team_b_short'])} opted to bowl';
+      final teamBShort = _text(match['team_b_short']).toLowerCase();
+      if ((teamA.isNotEmpty && lowerToss.contains(teamA)) ||
+          (teamAShort.isNotEmpty && lowerToss.contains(teamAShort))) {
+        winner = _text(match['team_a']);
+      } else if ((teamB.isNotEmpty && lowerToss.contains(teamB)) ||
+          (teamBShort.isNotEmpty && lowerToss.contains(teamBShort))) {
+        winner = _text(match['team_b']);
       }
     }
+    if (winner.isEmpty || decision.isEmpty) return '';
 
+    final side = _teamSide(winner);
+    final teamName = side == 'A'
+        ? _text(match['team_a_short'], _text(match['team_a']))
+        : side == 'B'
+        ? _text(match['team_b_short'], _text(match['team_b']))
+        : winner;
+    final choice = decision
+        .replaceFirst(
+          RegExp(r'^(have\s+)?opted\s+to\s+', caseSensitive: false),
+          '',
+        )
+        .replaceFirst(RegExp(r'^elected\s+to\s+', caseSensitive: false), '')
+        .trim();
+    return '$teamName opted to $choice';
+  }
+
+  String _firstTossValue(Iterable<dynamic> values) {
+    for (final value in values) {
+      final text = _text(value).trim();
+      final lower = text.toLowerCase();
+      if (text.isNotEmpty &&
+          !const {
+            '0',
+            'null',
+            'none',
+            'pending',
+            'not decided',
+            'undecided',
+          }.contains(lower)) {
+        return text;
+      }
+    }
     return '';
   }
 
@@ -612,14 +747,7 @@ class MatchCard extends StatelessWidget {
         (inning == null && (teamAInnings == null || teamBInnings == null));
 
     if (firstInnings) {
-      final bowlingTeam = match['balling_team'] ?? match['bowling_team'];
-      final side = _teamSide(bowlingTeam);
-      final name = side == 'A'
-          ? _text(match['team_a_short'], _text(match['team_a']))
-          : side == 'B'
-          ? _text(match['team_b_short'], _text(match['team_b']))
-          : _text(bowlingTeam);
-      return name.isEmpty ? '' : '$name opted to bowl';
+      return _tossDecision();
     }
 
     final battingSide = _teamSide(
@@ -659,7 +787,8 @@ class MatchCard extends StatelessWidget {
     final innings = _getInnings(value);
 
     if (innings == null) {
-      if (isLive) return '0-0 (0)';
+      if (isLive && !hasStarted) return '';
+      if (isLive && hasStarted) return '0-0 (0)';
 
       final toss = _text(match['toss']).toLowerCase();
       final fullTeamName = _text(teamName).toLowerCase();
@@ -738,6 +867,9 @@ class MatchCard extends StatelessWidget {
 
     final tossDecision = _tossDecision();
     final liveSummary = _liveSummary();
+    final dayStumps = _dayStumpsText;
+    final isStumps = dayStumps.isNotEmpty;
+    final liveCardStatus = dayStumps.isNotEmpty ? dayStumps : liveSummary;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -803,51 +935,79 @@ class MatchCard extends StatelessWidget {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.appPrimary.withValues(alpha: 0.3),
+                        color: isStumps
+                            ? AppColors.stumps.withValues(alpha: 0.18)
+                            : AppColors.appPrimary.withValues(alpha: 0.3),
                         borderRadius: BorderRadius.circular(5),
                       ),
-                      child: const Text(
-                        '● Live',
-                        style: TextStyle(
-                          color: AppColors.appPrimary,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                        ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (!isStumps) ...[
+                            const Icon(
+                              Icons.circle,
+                              color: AppColors.appPrimary,
+                              size: 7,
+                            ),
+                            const SizedBox(width: 5),
+                          ],
+                          Text(
+                            _liveBadgeText,
+                            style: TextStyle(
+                              color: isStumps
+                                  ? AppColors.stumps
+                                  : AppColors.appPrimary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     Expanded(child: _liveTeam('B', alignRight: true)),
                   ],
                 ),
               ),
-              const SizedBox(height: 42),
-              const Divider(height: 1, thickness: 0.8, color: AppColors.border),
-              SizedBox(
-                height: 33,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.circle,
-                        color: AppColors.appPrimary,
-                        size: 7,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          liveSummary,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 10,
-                            color: AppColors.secondary,
+              const SizedBox(height: 18),
+              if (liveCardStatus.isNotEmpty) ...[
+                const Divider(
+                  height: 1,
+                  thickness: 0.8,
+                  color: AppColors.border,
+                ),
+                SizedBox(
+                  height: 33,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: Row(
+                      children: [
+                        if (!isStumps) ...[
+                          const Icon(
+                            Icons.circle,
+                            color: AppColors.appPrimary,
+                            size: 7,
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Expanded(
+                          child: Text(
+                            liveCardStatus,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: isStumps
+                                  ? AppColors.stumps
+                                  : AppColors.secondary,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
+              ],
             ] else ...[
               _buildTeamRow(
                 teamName: teamA,
@@ -865,7 +1025,23 @@ class MatchCard extends StatelessWidget {
               const SizedBox(height: 12),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: showCountdown && tossDecision.isNotEmpty
+                child: dayStumps.isNotEmpty
+                    ? Text(
+                        dayStumps,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.result,
+                        ),
+                      )
+                    : isLive && liveSummary.isNotEmpty
+                    ? Text(
+                        liveSummary,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.result,
+                        ),
+                      )
+                    : tossDecision.isNotEmpty
                     ? Text(
                         tossDecision,
                         style: const TextStyle(
@@ -907,22 +1083,28 @@ class MatchCard extends StatelessWidget {
                           vertical: 5,
                         ),
                         decoration: BoxDecoration(
-                          color: AppColors.appPrimary.withValues(alpha: 0.3),
+                          color: isStumps
+                              ? AppColors.stumps.withValues(alpha: 0.18)
+                              : AppColors.appPrimary.withValues(alpha: 0.3),
                           borderRadius: BorderRadius.circular(5),
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(
-                              Icons.circle,
-                              color: AppColors.appPrimary,
-                              size: 7,
-                            ),
-                            SizedBox(width: 5),
-                            Text(
-                              'LIVE',
-                              style: TextStyle(
+                            if (!isStumps) ...[
+                              const Icon(
+                                Icons.circle,
                                 color: AppColors.appPrimary,
+                                size: 7,
+                              ),
+                              const SizedBox(width: 5),
+                            ],
+                            Text(
+                              _liveBadgeText,
+                              style: TextStyle(
+                                color: isStumps
+                                    ? AppColors.stumps
+                                    : AppColors.appPrimary,
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -976,11 +1158,14 @@ class MatchCard extends StatelessWidget {
     final bowlingSide = _teamSide(
       match['balling_team'] ?? match['bowling_team'],
     );
-    final score = innings == null
+    final score = !hasStarted
+        ? ''
+        : innings == null
         ? (bowlingSide == side ? '0-0' : '')
         : '${innings['score'] ?? 0}-${innings['wicket'] ?? 0}';
-    final overs =
-        innings?['over']?.toString() ?? (bowlingSide == side ? '0' : '');
+    final overs = !hasStarted
+        ? ''
+        : innings?['over']?.toString() ?? (bowlingSide == side ? '0' : '');
     final imageUrl = _text(match[isTeamA ? 'team_a_img' : 'team_b_img']);
     final avatar = CircleAvatar(
       radius: 21,
@@ -1001,8 +1186,8 @@ class MatchCard extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w500,
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
             color: AppColors.primary,
           ),
         ),
@@ -1011,7 +1196,7 @@ class MatchCard extends StatelessWidget {
             score,
             maxLines: 1,
             style: const TextStyle(
-              fontSize: 12,
+              fontSize: 14,
               fontWeight: FontWeight.w600,
               color: AppColors.primary,
             ),
@@ -1020,7 +1205,7 @@ class MatchCard extends StatelessWidget {
           Text(
             '$overs Overs',
             maxLines: 1,
-            style: const TextStyle(fontSize: 9, color: AppColors.secondary),
+            style: const TextStyle(fontSize: 10, color: AppColors.secondary),
           ),
       ],
     );
