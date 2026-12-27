@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -44,6 +45,8 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
   bool _loading = true;
   bool _fetching = false;
   bool _didNotBatExpanded = false;
+  bool _inning1Expanded = true;
+  bool _inning2Expanded = false;
   final PageStorageBucket _tabStorageBucket = PageStorageBucket();
 
   @override
@@ -57,7 +60,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     if (_liveRefreshTimer != null) return;
     _loadLiveMatch();
     _liveRefreshTimer = Timer.periodic(
-      const Duration(seconds: 2),
+        const Duration(seconds: 2),
       (_) => _loadLiveMatch(),
     );
   }
@@ -550,10 +553,22 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     final overSummaries = _extractOverSummaries(data, over);
 
     final latestUpdate = _liveText('first_circle');
-    final isBallStart = latestUpdate.toLowerCase() == 'ball';
-    final displayUpdate = latestUpdate.toLowerCase() == 'over'
+    final normalizedUpdate = latestUpdate
+        .toLowerCase()
+        .replaceAll(RegExp(r'[!.,]'), '')
+        .trim();
+    final isBallStart = normalizedUpdate == 'ball';
+    final isFourUpdate = normalizedUpdate == '4' || normalizedUpdate == 'four';
+    final isSixUpdate = normalizedUpdate == '6' || normalizedUpdate == 'six';
+    final showConfetti = isFourUpdate || isSixUpdate;
+    final displayUpdate = normalizedUpdate == 'over'
         ? 'Over Complete'
+        : isFourUpdate
+        ? '4'
+        : isSixUpdate
+        ? '6'
         : latestUpdate;
+    final isNumberUpdate = RegExp(r'^\d+$').hasMatch(displayUpdate);
 
     final tossRaw = _liveText('toss', _text('toss'));
     final tossShort = _formatShortToss(tossRaw);
@@ -572,7 +587,94 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
       'max_rate',
       _liveText('max_prob', _liveText('max_rate_1')),
     );
+    final currentInning = int.tryParse(_liveText('current_inning', '1')) ?? 1;
+    final isSecondInning = currentInning == 2;
+    final opponentScore = _liveText(
+      isTeamA ? 'team_b_scores' : 'team_a_scores',
+    );
+    final needRunBall = _liveText('need_run_ball', _text('need_run_ball'));
+    final needMatch = RegExp(
+      r'(\d+)\s*runs?\s*(?:in|from)\s*(\d+)\s*balls?',
+      caseSensitive: false,
+    ).firstMatch(needRunBall);
+
+    int? parseLeadingInt(String raw) {
+      final token = raw.trim().split(RegExp(r'[/\-\s]')).first;
+      return int.tryParse(token);
+    }
+
+    final currentRunsInt = parseLeadingInt(score);
+    final opponentRunsInt = parseLeadingInt(opponentScore);
+    final rawTarget = _liveText('target', _liveText('target_score'));
+    final targetInt =
+        int.tryParse(rawTarget) ??
+        (opponentRunsInt != null && opponentRunsInt > 0
+            ? opponentRunsInt + 1
+            : null);
+    final target = rawTarget.isNotEmpty
+        ? rawTarget
+        : (targetInt?.toString() ?? '–');
+
+    final rawRunsNeeded = _liveText(
+      'run_need',
+      _liveText('runs_needed', _liveText('need_run')),
+    );
+    final runsNeededInt =
+        int.tryParse(rawRunsNeeded) ??
+        int.tryParse(needMatch?.group(1) ?? '') ??
+        (targetInt != null && currentRunsInt != null
+            ? (targetInt - currentRunsInt).clamp(0, 99999)
+            : null);
+    final runsNeeded = rawRunsNeeded.isNotEmpty
+        ? rawRunsNeeded
+        : (runsNeededInt?.toString() ?? '–');
+
+    final rawBallsRem = _liveText(
+      'ball_rem',
+      _liveText('balls_rem', _liveText('rem_ball')),
+    );
+    final ballsRemInt =
+        int.tryParse(rawBallsRem) ?? int.tryParse(needMatch?.group(2) ?? '');
+    final ballsRem = rawBallsRem.isNotEmpty
+        ? rawBallsRem
+        : (ballsRemInt?.toString() ?? '–');
+
     final runRate = _liveText('curr_rate', '–');
+    final rawReqRate = _liveText(
+      'rr_rate',
+      _liveText('req_rate', _liveText('rrr')),
+    );
+    final reqRate = rawReqRate.isNotEmpty
+        ? rawReqRate
+        : (runsNeededInt != null && ballsRemInt != null && ballsRemInt > 0
+              ? (runsNeededInt * 6 / ballsRemInt).toStringAsFixed(2)
+              : '–');
+    final sOvr = _liveText('s_ovr');
+    final sMin = _liveText('s_min');
+    final sMax = _liveText('s_max');
+    final sOvrInt = int.tryParse(sOvr);
+    final sMaxInt = int.tryParse(sMax);
+    final hasSessionOver =
+        sOvr.isNotEmpty &&
+        sOvr != '0' &&
+        ((sMin.isNotEmpty && sMin != '0') || (sMax.isNotEmpty && sMax != '0'));
+    final currentCompletedOvers =
+        int.tryParse(over.split('.').first.trim()) ?? 0;
+    final currentBallsBowled =
+        currentCompletedOvers * 6 + _ballsBowledInCurrentOver(over);
+    final rawSessionRun = _liveText('s_run');
+    final sessionRun = rawSessionRun.isNotEmpty
+        ? rawSessionRun
+        : (sMaxInt != null && currentRunsInt != null
+              ? (sMaxInt - currentRunsInt).clamp(0, 99999).toString()
+              : '–');
+    final rawSessionBall = _liveText('s_ball');
+    final sessionBall = rawSessionBall.isNotEmpty
+        ? rawSessionBall
+        : (sOvrInt != null && over.isNotEmpty
+              ? (sOvrInt * 6 - currentBallsBowled).clamp(0, 99999).toString()
+              : '–');
+
     final partnershipText = _formatPartnership(data);
     final lastWicketText = _formatLastWicket(wicket);
     final yetToBat = _yetToBatNames(data['yet_to_bet'] ?? data['yet_to_bat']);
@@ -606,6 +708,16 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                         fit: StackFit.expand,
                         children: [
                           const ColoredBox(color: Colors.black),
+                          if (showConfetti)
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: _ConfettiOverlay(
+                                  key: ValueKey(
+                                    'confetti-$displayUpdate-$over-$score',
+                                  ),
+                                ),
+                              ),
+                            ),
                           Center(
                             child: Padding(
                               padding: const EdgeInsets.fromLTRB(
@@ -626,13 +738,13 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                                           mainAxisAlignment:
                                               MainAxisAlignment.center,
                                           children: [
-                                            const _RotatingBallIcon(size: 40),
+                                            const _RotatingBallIcon(size: 30),
                                             const SizedBox(width: 8),
                                             const Text(
                                               'Ball Start',
                                               style: TextStyle(
                                                 color: Color(0xFFFFEE6A),
-                                                fontSize: 40,
+                                                fontSize: 30,
                                                 fontWeight: FontWeight.w700,
                                                 letterSpacing: 0.2,
                                               ),
@@ -643,9 +755,9 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                                           displayUpdate,
                                           textAlign: TextAlign.center,
                                           maxLines: 2,
-                                          style: const TextStyle(
-                                            color: Color(0xFFFFEE6A),
-                                            fontSize: 40,
+                                          style: TextStyle(
+                                            color: const Color(0xFFFFEE6A),
+                                            fontSize: isNumberUpdate ? 40 : 30,
                                             fontWeight: FontWeight.w700,
                                             letterSpacing: 0.2,
                                           ),
@@ -737,61 +849,155 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                       color: Color(0xFF222222),
                     ),
                   ),
-                  const Icon(
-                    Icons.arrow_right,
-                    size: 16,
-                    color: Color(0xFF222222),
-                  ),
+                  const Icon(Icons.arrow_right, fontWeight: FontWeight.w500,)
                 ],
               ),
             ),
 
-            // Run Rate Card
-            _livePanel(
-              Text(
-                'Run Rate: $runRate',
-                style: const TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w500,
-                  color: Color(0xFF1F1F1F),
+            // Run Rate Card (1st inning) / Chase Card (2nd inning)
+            if (isSecondInning)
+              _livePanel(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 11,
+                ),
+                Column(
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Flexible(
+                          child: _metricPair('Runs Needed: ', runsNeeded),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: _metricPair(
+                            'Balls Rem: ',
+                            ballsRem,
+                            align: TextAlign.right,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const Divider(
+                      height: 20,
+                      thickness: 1,
+                      color: Color(0xFFECEEF1),
+                    ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _metricPair(
+                            'CRR: ',
+                            runRate,
+                            align: TextAlign.left,
+                          ),
+                        ),
+                        Expanded(
+                          child: _metricPair(
+                            'RRR: ',
+                            reqRate,
+                            align: TextAlign.center,
+                          ),
+                        ),
+                        Expanded(
+                          child: _metricPair(
+                            'Target: ',
+                            target,
+                            align: TextAlign.right,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              )
+            else
+              _livePanel(
+                Text(
+                  'Run Rate: $runRate',
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                    color: Color(0xFF1F1F1F),
+                  ),
                 ),
               ),
-            ),
 
             // Win Probability Card
             _livePanel(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-              Row(
+              Column(
                 children: [
-                  const Text(
-                    'Win Probability',
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w500,
-                      color: Color(0xFF1F1F1F),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  const Icon(
-                    Icons.info_outline,
-                    size: 17,
-                    color: Color(0xFF7B7F86),
-                  ),
-                  const Spacer(),
-                  if (favTeam.isNotEmpty) ...[
-                    Text(
-                      '$favTeam:',
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
-                        color: Color(0xFF333333),
+                  Row(
+                    children: [
+                      const Text(
+                        'Win Probability',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
+                          color: Color(0xFF1F1F1F),
+                        ),
                       ),
+                      const SizedBox(width: 6),
+                      const Icon(
+                        Icons.info_outline,
+                        size: 17,
+                        color: Color(0xFF7B7F86),
+                      ),
+                      const Spacer(),
+                      if (favTeam.isNotEmpty) ...[
+                        Text(
+                          '$favTeam:',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                            color: Color(0xFF333333),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      _oddsPill(_probabilityValue(probabilityMin)),
+                      const SizedBox(width: 6),
+                      _oddsPill(_probabilityValue(probabilityMax), red: true),
+                    ],
+                  ),
+                  if (hasSessionOver) ...[
+                    const Divider(
+                      height: 18,
+                      thickness: 1,
+                      color: Color(0xFFECEEF1),
                     ),
-                    const SizedBox(width: 8),
+                    Row(
+                      children: [
+                        Text(
+                          '$sOvr Over Runs:',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                            color: Color(0xFF1F1F1F),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        _oddsPill(sMin.isEmpty ? '–' : sMin, red: true),
+                        const SizedBox(width: 6),
+                        _oddsPill(sMax.isEmpty ? '–' : sMax),
+                        const Spacer(),
+                        const Text(
+                          'R x B',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                            color: Color(0xFF1F1F1F),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        _oddsPill(sessionRun, red: true),
+                        const SizedBox(width: 6),
+                        _oddsPill(sessionBall),
+                      ],
+                    ),
                   ],
-                  _oddsPill(_probabilityValue(probabilityMin)),
-                  const SizedBox(width: 6),
-                  _oddsPill(_probabilityValue(probabilityMax), red: true),
                 ],
               ),
             ),
@@ -829,8 +1035,9 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                   ),
                   const SizedBox(height: 12),
                   Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Expanded(
+                      Flexible(
                         child: Text.rich(
                           TextSpan(
                             text: "P'ship: ",
@@ -854,28 +1061,32 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Flexible(
-                        child: Text.rich(
-                          TextSpan(
-                            text: "L'Wkt: ",
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: Color(0xFF757980),
-                            ),
-                            children: [
-                              TextSpan(
-                                text: lastWicketText,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF1A1A1A),
-                                ),
+                      Expanded(
+                        flex: 2,
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: Text.rich(
+                            TextSpan(
+                              text: "L'Wkt: ",
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: Color(0xFF757980),
                               ),
-                            ],
+                              children: [
+                                TextSpan(
+                                  text: lastWicketText,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xFF1A1A1A),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.right,
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.right,
                         ),
                       ),
                     ],
@@ -964,6 +1175,24 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
               ),
             ),
 
+            // UDRS Card
+            _udrsCard(data),
+
+            // Projected Score Card
+            _projectedScoreCard(
+              data,
+              currentRuns: currentRunsInt,
+              ballsBowled: currentBallsBowled,
+              runRate: runRate,
+            ),
+
+            // 1st & 2nd Innings Session History Cards
+            _inningsHistorySection(
+              data,
+              isTeamA: isTeamA,
+              isSecondInning: isSecondInning,
+            ),
+
             if (_liveLoading)
               const Padding(
                 padding: EdgeInsets.only(top: 4),
@@ -974,6 +1203,929 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
       ),
     );
   }
+
+  Widget _inningsHistorySection(
+    Map<String, dynamic> data, {
+    required bool isTeamA,
+    required bool isSecondInning,
+  }) {
+    final inning1Rows = _extractSessionHistory(
+      data['s_history_1'] ?? data['session_history_1'] ?? data['inning_1'],
+    );
+    final inning2Rows = _extractSessionHistory(
+      data['s_history_2'] ?? data['session_history_2'] ?? data['inning_2'],
+    );
+    if (inning1Rows.isEmpty && inning2Rows.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final inning1Side = isSecondInning
+        ? (isTeamA ? 'team_b' : 'team_a')
+        : (isTeamA ? 'team_a' : 'team_b');
+    final inning2Side = inning1Side == 'team_a' ? 'team_b' : 'team_a';
+
+    return Column(
+      children: [
+        if (inning1Rows.isNotEmpty)
+          _inningsHistoryCard(
+            title:
+                '${_liveText('${inning1Side}_short', _text('${inning1Side}_short', 'TEAM'))} - 1st Innings',
+            imageUrl: _liveText(
+              '${inning1Side}_img',
+              _text('${inning1Side}_img'),
+            ),
+            rows: inning1Rows,
+            expanded: _inning1Expanded,
+            onToggle: () =>
+                setState(() => _inning1Expanded = !_inning1Expanded),
+          ),
+        if (inning2Rows.isNotEmpty)
+          _inningsHistoryCard(
+            title:
+                '${_liveText('${inning2Side}_short', _text('${inning2Side}_short', 'TEAM'))} - 2nd Innings',
+            imageUrl: _liveText(
+              '${inning2Side}_img',
+              _text('${inning2Side}_img'),
+            ),
+            rows: inning2Rows,
+            expanded: _inning2Expanded,
+            onToggle: () =>
+                setState(() => _inning2Expanded = !_inning2Expanded),
+          ),
+      ],
+    );
+  }
+
+  List<_SessionHistoryRow> _extractSessionHistory(dynamic raw) {
+    if (raw is! List) return const [];
+    final rows = <_SessionHistoryRow>[];
+
+    String pick(Map item, List<String> keys) {
+      for (final key in keys) {
+        final value = item[key]?.toString().trim() ?? '';
+        if (value.isNotEmpty && value.toLowerCase() != 'null') return value;
+      }
+      return '';
+    }
+
+    for (final entry in raw) {
+      if (entry is! Map) continue;
+      final over = pick(entry, const ['over', 's_ovr', 'ovr']);
+      final sMin = pick(entry, const [
+        's_min',
+        'min',
+        'min_score',
+        'open_min',
+        'o_min',
+      ]);
+      final sMax = pick(entry, const [
+        's_max',
+        'max',
+        'max_score',
+        'open_max',
+        'o_max',
+      ]);
+      final directRange = pick(entry, const [
+        'session',
+        'open',
+        'range',
+        'run_range',
+      ]);
+      final sessionRange = directRange.isNotEmpty
+          ? directRange
+          : (sMin.isNotEmpty && sMax.isNotEmpty)
+          ? '$sMin-$sMax'
+          : (sMin.isNotEmpty ? sMin : (sMax.isNotEmpty ? sMax : '-'));
+
+      final rawScore = pick(entry, const [
+        'score',
+        'actual_score',
+        'actual',
+        'runs',
+        'run',
+      ]);
+      final score = rawScore.isEmpty ? '-' : rawScore;
+
+      // Determine pass/fail indicator from explicit flag or by comparing score vs session min
+      bool? passed;
+      final rawStatus = pick(entry, const [
+        'pass',
+        'is_pass',
+        'is_passed',
+        'status',
+        'result',
+      ]).toLowerCase();
+      if (const {'1', 'true', 'pass', 'passed', 'yes', 'win', 'won'}
+          .contains(rawStatus)) {
+        passed = true;
+      } else if (const {'0', 'false', 'fail', 'failed', 'no', 'loss', 'lost'}
+          .contains(rawStatus)) {
+        passed = false;
+      } else if (score != '-') {
+        final actualRuns = int.tryParse(
+          score.split(RegExp(r'[/\-\s]')).first,
+        );
+        final minTarget = int.tryParse(
+          (sMin.isNotEmpty
+                  ? sMin
+                  : sessionRange.split(RegExp(r'[\-\s]')).first)
+              .trim(),
+        );
+        if (actualRuns != null && minTarget != null) {
+          passed = actualRuns >= minTarget;
+        }
+      }
+
+      final favTeam = pick(entry, const ['fav_team', 'team', 'fav']);
+      final minRate = pick(entry, const ['min_rate', 'm_min', 'rate_min']);
+      final maxRate = pick(entry, const ['max_rate', 'm_max', 'rate_max']);
+      final directOdds = pick(entry, const ['odds', 'rate', 'm_rate']);
+      String oddsText = '-';
+      if (directOdds.isNotEmpty) {
+        oddsText = favTeam.isNotEmpty ? '$favTeam $directOdds' : directOdds;
+      } else if (minRate.isNotEmpty || maxRate.isNotEmpty) {
+        final formattedMin = minRate.isEmpty ? '' : _probabilityValue(minRate);
+        final formattedMax = maxRate.isEmpty ? '' : _probabilityValue(maxRate);
+        final ratePart = formattedMin.isNotEmpty && formattedMax.isNotEmpty
+            ? '$formattedMin-$formattedMax'
+            : (formattedMin.isNotEmpty ? formattedMin : formattedMax);
+        oddsText = favTeam.isNotEmpty ? '$favTeam $ratePart' : ratePart;
+      }
+
+      rows.add(
+        _SessionHistoryRow(
+          over: over.isEmpty ? '-' : over,
+          sessionRange: sessionRange,
+          score: score,
+          passed: passed,
+          oddsText: oddsText,
+        ),
+      );
+    }
+
+    return rows;
+  }
+
+  Widget _inningsHistoryCard({
+    required String title,
+    required String imageUrl,
+    required List<_SessionHistoryRow> rows,
+    required bool expanded,
+    required VoidCallback onToggle,
+  }) => Container(
+    width: double.infinity,
+    margin: const EdgeInsets.only(bottom: 8),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      border: Border.all(color: const Color(0xFFEBECEE), width: 1),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(11),
+      child: Column(
+        children: [
+          InkWell(
+            onTap: onToggle,
+            child: Container(
+              color: const Color(0xFFF6F7F9),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
+                children: [
+                  Container(
+                    width: 24,
+                    height: 24,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFE9EBEE),
+                      shape: BoxShape.circle,
+                    ),
+                    child: ClipOval(
+                      child: imageUrl.startsWith('http')
+                          ? Image.network(
+                              imageUrl,
+                              fit: BoxFit.cover,
+                              errorBuilder: (context, error, stackTrace) =>
+                                  const Icon(
+                                    Icons.sports_cricket,
+                                    size: 13,
+                                    color: Color(0xFF7B7F86),
+                                  ),
+                            )
+                          : const Icon(
+                              Icons.sports_cricket,
+                              size: 13,
+                              color: Color(0xFF7B7F86),
+                            ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: Color(0xFF1F1F1F),
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    expanded
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    size: 20,
+                    color: const Color(0xFF555A60),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (expanded)
+            for (var i = 0; i < rows.length; i++) ...[
+              const Divider(height: 1, thickness: 1, color: Color(0xFFECEEF1)),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 11,
+                ),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 34,
+                      child: Text(
+                        rows[i].over,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: Color(0xFF1A1A1A),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: Text(
+                        rows[i].sessionRange,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: Color(0xFF1A1A1A),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              rows[i].score,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: Color(0xFF1A1A1A),
+                              ),
+                            ),
+                          ),
+                          if (rows[i].passed != null &&
+                              rows[i].score != '-') ...[
+                            const SizedBox(width: 5),
+                            Icon(
+                              rows[i].passed!
+                                  ? Icons.check_rounded
+                                  : Icons.close_rounded,
+                              size: 14,
+                              color: rows[i].passed!
+                                  ? const Color(0xFF1B8F4E)
+                                  : const Color(0xFFD94B38),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: Text(
+                        rows[i].oddsText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: Color(0xFF1A1A1A),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+        ],
+      ),
+    ),
+  );
+
+  _TeamDrs _extractTeamDrs(Map<String, dynamic> data, String side) {
+    final isTeamA = side == 'team_a';
+    final shortName = _liveText(
+      '${side}_short',
+      _text('${side}_short', isTeamA ? 'TEAM A' : 'TEAM B'),
+    );
+    final imageUrl = _liveText('${side}_img', _text('${side}_img'));
+    final teamId = _liveText('${side}_id', _text('${side}_id'));
+
+    Map<String, dynamic>? drsMap;
+    final direct = data['${side}_drs'] ?? data['${side}_udrs'];
+    if (direct is Map) {
+      drsMap = Map<String, dynamic>.from(direct);
+    } else {
+      final parent = data['drs'] ?? data['udrs'];
+      if (parent is Map) {
+        final nested =
+            parent[side] ??
+            parent[isTeamA ? 'teamA' : 'teamB'] ??
+            parent[teamId];
+        if (nested is Map) {
+          drsMap = Map<String, dynamic>.from(nested);
+        }
+      } else if (parent is List) {
+        final idx = isTeamA ? 0 : 1;
+        if (idx < parent.length && parent[idx] is Map) {
+          drsMap = Map<String, dynamic>.from(parent[idx] as Map);
+        }
+      }
+    }
+
+    String pick(List<String> mapKeys, List<String> flatKeys, String fallback) {
+      if (drsMap != null) {
+        for (final key in mapKeys) {
+          final value = drsMap[key]?.toString().trim() ?? '';
+          if (value.isNotEmpty) return value;
+        }
+      }
+      for (final key in flatKeys) {
+        final value = data[key]?.toString().trim() ?? '';
+        if (value.isNotEmpty) return value;
+      }
+      return fallback;
+    }
+
+    final suffix = isTeamA ? 'a' : 'b';
+    final left = pick(
+      const ['left', 'remaining', 'remain', 'available', 'total'],
+      [
+        '${side}_drs_left',
+        '${side}_review_left',
+        'drs_left_$suffix',
+        'review_left_$suffix',
+      ],
+      '–',
+    );
+    final pass = pick(
+      const ['pass', 'passed', 'success', 'successful', 'won'],
+      [
+        '${side}_drs_pass',
+        '${side}_review_pass',
+        'drs_pass_$suffix',
+        'review_pass_$suffix',
+      ],
+      drsMap != null ? '0' : '–',
+    );
+    final fail = pick(
+      const ['fail', 'failed', 'unsuccessful', 'lost'],
+      [
+        '${side}_drs_fail',
+        '${side}_review_fail',
+        'drs_fail_$suffix',
+        'review_fail_$suffix',
+      ],
+      drsMap != null ? '0' : '–',
+    );
+
+    return _TeamDrs(
+      shortName: shortName,
+      imageUrl: imageUrl,
+      left: left,
+      pass: pass,
+      fail: fail,
+    );
+  }
+
+  Widget _udrsCard(Map<String, dynamic> data) {
+    final teamA = _extractTeamDrs(data, 'team_a');
+    final teamB = _extractTeamDrs(data, 'team_b');
+
+    return _livePanel(
+      padding: const EdgeInsets.all(14),
+      radius: 12,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFDECEC),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.gavel_rounded,
+                  size: 19,
+                  color: Color(0xFFDC4C3E),
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'UDRS',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF1A1A1A),
+                      ),
+                    ),
+                    SizedBox(height: 1),
+                    Text(
+                      'Decision reviews by team',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w400,
+                        color: Color(0xFF6B7077),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Container(
+            decoration: BoxDecoration(
+              border: Border.all(color: const Color(0xFFECEEF1), width: 1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(11),
+              child: Column(
+                children: [
+                  Container(
+                    height: 36,
+                    color: const Color(0xFFF8F9FB),
+                    child: const Row(
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: Padding(
+                            padding: EdgeInsets.only(left: 12),
+                            child: Text(
+                              'TEAM',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                                color: Color(0xFF5F6368),
+                                letterSpacing: 0.3,
+                              ),
+                            ),
+                          ),
+                        ),
+                        VerticalDivider(
+                          width: 1,
+                          thickness: 1,
+                          color: Color(0xFFECEEF1),
+                        ),
+                        Expanded(
+                          child: Center(
+                            child: Text(
+                              'LEFT',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                                color: Color(0xFF5F6368),
+                                letterSpacing: 0.3,
+                              ),
+                            ),
+                          ),
+                        ),
+                        VerticalDivider(
+                          width: 1,
+                          thickness: 1,
+                          color: Color(0xFFECEEF1),
+                        ),
+                        Expanded(
+                          child: Center(
+                            child: Text(
+                              'PASS',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                                color: Color(0xFF5F6368),
+                                letterSpacing: 0.3,
+                              ),
+                            ),
+                          ),
+                        ),
+                        VerticalDivider(
+                          width: 1,
+                          thickness: 1,
+                          color: Color(0xFFECEEF1),
+                        ),
+                        Expanded(
+                          child: Center(
+                            child: Text(
+                              'FAIL',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                                color: Color(0xFF5F6368),
+                                letterSpacing: 0.3,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: Color(0xFFECEEF1),
+                  ),
+                  _udrsTeamRow(teamA),
+                  const Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: Color(0xFFECEEF1),
+                  ),
+                  _udrsTeamRow(teamB),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _udrsTeamRow(_TeamDrs team) => SizedBox(
+    height: 52,
+    child: Row(
+      children: [
+        Expanded(
+          flex: 2,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              children: [
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFF1F2F4),
+                    shape: BoxShape.circle,
+                  ),
+                  child: ClipOval(
+                    child: team.imageUrl.startsWith('http')
+                        ? Image.network(
+                            team.imageUrl,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) =>
+                                const Icon(
+                                  Icons.sports_cricket,
+                                  size: 14,
+                                  color: Color(0xFF7B7F86),
+                                ),
+                          )
+                        : const Icon(
+                            Icons.sports_cricket,
+                            size: 14,
+                            color: Color(0xFF7B7F86),
+                          ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    team.shortName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF1A1A1A),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const VerticalDivider(
+          width: 1,
+          thickness: 1,
+          color: Color(0xFFECEEF1),
+        ),
+        Expanded(
+          child: Center(
+            child: _udrsStatusPill(
+              text: team.left,
+              bgColor: const Color(0xFFFDECE8),
+              fgColor: const Color(0xFFD94B38),
+            ),
+          ),
+        ),
+        const VerticalDivider(
+          width: 1,
+          thickness: 1,
+          color: Color(0xFFECEEF1),
+        ),
+        Expanded(
+          child: Center(
+            child: _udrsStatusPill(
+              text: team.pass,
+              icon: Icons.check_rounded,
+              bgColor: const Color(0xFFE7F7EE),
+              fgColor: const Color(0xFF1B8F4E),
+            ),
+          ),
+        ),
+        const VerticalDivider(
+          width: 1,
+          thickness: 1,
+          color: Color(0xFFECEEF1),
+        ),
+        Expanded(
+          child: Center(
+            child: _udrsStatusPill(
+              text: team.fail,
+              icon: Icons.close_rounded,
+              bgColor: const Color(0xFFFDECEF),
+              fgColor: const Color(0xFFD94B38),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _udrsStatusPill({
+    required String text,
+    IconData? icon,
+    required Color bgColor,
+    required Color fgColor,
+  }) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+    decoration: BoxDecoration(
+      color: bgColor,
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 13, color: fgColor),
+          const SizedBox(width: 3),
+        ],
+        Text(
+          text,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: fgColor,
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _projectedScoreCard(
+    Map<String, dynamic> data, {
+    required int? currentRuns,
+    required int ballsBowled,
+    required String runRate,
+  }) {
+    final matchType = _liveText('match_type', _text('match_type')).toLowerCase();
+    final rawTotalOvers = _liveText(
+      'max_over',
+      _liveText('total_overs', _text('max_over')),
+    );
+    final totalOvers =
+        int.tryParse(rawTotalOvers) ??
+        (matchType.contains('odi')
+            ? 50
+            : matchType.contains('t10')
+            ? 10
+            : 20);
+    final ballsRemaining = (totalOvers * 6 - ballsBowled).clamp(0, 9999);
+
+    final crr =
+        double.tryParse(runRate) ??
+        (ballsBowled > 0 && currentRuns != null
+            ? currentRuns * 6 / ballsBowled
+            : null);
+    final baseRate = crr != null ? crr.floor() : 6;
+
+    String formatRate(String raw, double fallback) {
+      if (raw.isNotEmpty) return raw;
+      return fallback == fallback.roundToDouble()
+          ? fallback.toInt().toString()
+          : fallback.toStringAsFixed(2);
+    }
+
+    String projectScore(String raw, double? rate) {
+      if (raw.isNotEmpty) return raw;
+      if (currentRuns == null || rate == null) return '–';
+      return (currentRuns + (rate * ballsRemaining / 6)).round().toString();
+    }
+
+    final rawRate1 = _liveText('cur_rate_1');
+    final rawRate2 = _liveText('cur_rate_2');
+    final rawRate3 = _liveText('cur_rate_3');
+    final rate1Val = double.tryParse(rawRate1) ?? baseRate.toDouble();
+    final rate2Val = double.tryParse(rawRate2) ?? (baseRate + 1).toDouble();
+    final rate3Val = double.tryParse(rawRate3) ?? (baseRate + 2).toDouble();
+
+    final columns = [
+      (
+        rate: crr != null ? crr.toStringAsFixed(2) : runRate,
+        score: projectScore(_liveText('cur_rate_score'), crr),
+        isCrr: true,
+      ),
+      (
+        rate: formatRate(rawRate1, rate1Val),
+        score: projectScore(_liveText('cur_rate_1_score'), rate1Val),
+        isCrr: false,
+      ),
+      (
+        rate: formatRate(rawRate2, rate2Val),
+        score: projectScore(_liveText('cur_rate_2_score'), rate2Val),
+        isCrr: false,
+      ),
+      (
+        rate: formatRate(rawRate3, rate3Val),
+        score: projectScore(_liveText('cur_rate_3_score'), rate3Val),
+        isCrr: false,
+      ),
+    ];
+
+    return _livePanel(
+      padding: const EdgeInsets.all(14),
+      radius: 12,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(
+                Icons.trending_up_rounded,
+                size: 19,
+                color: Color(0xFFDC4C3E),
+              ),
+              SizedBox(width: 8),
+              Text(
+                'Projected Score',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF1A1A1A),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(
+                width: 84,
+                child: Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Run Rate',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w400,
+                      color: Color(0xFF6B7077),
+                    ),
+                  ),
+                ),
+              ),
+              for (final col in columns)
+                Expanded(
+                  child: Column(
+                    children: [
+                      Container(
+                        constraints: const BoxConstraints(minWidth: 46),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: col.isCrr
+                              ? const Color(0xFFFDECE8)
+                              : const Color(0xFFEEF0F3),
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Text(
+                          col.rate,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: col.isCrr
+                                ? const Color(0xFFD94B38)
+                                : const Color(0xFF1A1A1A),
+                          ),
+                        ),
+                      ),
+                      if (col.isCrr) ...[
+                        const SizedBox(height: 3),
+                        const Text(
+                          'CRR',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w500,
+                            color: Color(0xFFD94B38),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+            ],
+          ),
+          const Divider(height: 20, thickness: 1, color: Color(0xFFECEEF1)),
+          Row(
+            children: [
+              SizedBox(
+                width: 84,
+                child: Text(
+                  '$totalOvers Overs',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: Color(0xFF1A1A1A),
+                  ),
+                ),
+              ),
+              for (final col in columns)
+                Expanded(
+                  child: Text(
+                    col.score,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: col.isCrr
+                          ? const Color(0xFFD94B38)
+                          : const Color(0xFF1A1A1A),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _metricPair(
+    String label,
+    String value, {
+    TextAlign align = TextAlign.left,
+  }) => Text.rich(
+    TextSpan(
+      text: label,
+      style: const TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w400,
+        color: Color(0xFF33363B),
+      ),
+      children: [
+        TextSpan(
+          text: value,
+          style: const TextStyle(
+            fontWeight: FontWeight.w600,
+            color: Color(0xFF1A1A1A),
+          ),
+        ),
+      ],
+    ),
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    textAlign: align,
+  );
 
   Widget _overSummaryItem(_OverSummary summary, bool overMissing) {
     final overLabel = overMissing && summary.overNumber == 0
@@ -1032,7 +2184,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
         : isFour
         ? const Color(0xFF0E64D2)
         : isSix
-        ? const Color(0xFF0B875B)
+        ? const Color(0xFF7B1FA2)
         : isSingleToTriple
         ? const Color(0xFF439A46)
         : Colors.white;
@@ -1772,6 +2924,11 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
         ? widget.initialTab + 1
         : widget.initialTab;
     final initialIndex = requestedIndex.clamp(0, tabCount - 1);
+    final teamA = _text('team_a');
+    final teamB = _text('team_b');
+    final headerTitle = _isLive && teamA.isNotEmpty && teamB.isNotEmpty
+        ? '$teamA vs $teamB'
+        : _text('series', 'Match info');
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.white,
@@ -1785,7 +2942,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              _text('series', 'Match info'),
+              headerTitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
@@ -1797,7 +2954,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
             SizedBox(height: 2),
             if (_match != null)
               Text(
-                '${_text('matchs')} match, ${_text('place')}',
+                '${_text('matchs')}, ${_text('place')}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -1842,7 +2999,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                   onSquadSelected: _loadSquads,
                   child: Column(
                     children: [
-                      _teamHeader(),
+                      if (!_isLive) _teamHeader(),
                       DecoratedBox(
                         decoration: const BoxDecoration(
                           border: Border(
@@ -2438,6 +3595,38 @@ class _SquadTabWatcherState extends State<_SquadTabWatcher> {
   Widget build(BuildContext context) => widget.child;
 }
 
+class _SessionHistoryRow {
+  final String over;
+  final String sessionRange;
+  final String score;
+  final bool? passed;
+  final String oddsText;
+
+  const _SessionHistoryRow({
+    required this.over,
+    required this.sessionRange,
+    required this.score,
+    required this.passed,
+    required this.oddsText,
+  });
+}
+
+class _TeamDrs {
+  final String shortName;
+  final String imageUrl;
+  final String left;
+  final String pass;
+  final String fail;
+
+  const _TeamDrs({
+    required this.shortName,
+    required this.imageUrl,
+    required this.left,
+    required this.pass,
+    required this.fail,
+  });
+}
+
 class _OversScrollBehavior extends MaterialScrollBehavior {
   const _OversScrollBehavior();
 
@@ -2556,6 +3745,150 @@ class _RotatingBallIconState extends State<_RotatingBallIcon>
       ),
     );
   }
+}
+
+class _ConfettiOverlay extends StatefulWidget {
+  const _ConfettiOverlay({super.key});
+
+  @override
+  State<_ConfettiOverlay> createState() => _ConfettiOverlayState();
+}
+
+class _ConfettiOverlayState extends State<_ConfettiOverlay>
+    with SingleTickerProviderStateMixin {
+  static const List<Color> _palette = [
+    Color(0xFFFFEE6A),
+    Color(0xFF42A5F5),
+    Color(0xFF26C6DA),
+    Color(0xFF66BB6A),
+    Color(0xFFFFA726),
+    Color(0xFFEC407A),
+    Color(0xFFFFFFFF),
+  ];
+
+  late final List<_ConfettiParticle> _particles = _generateParticles();
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2200),
+  )..forward();
+
+  List<_ConfettiParticle> _generateParticles() {
+    final random = math.Random(4);
+    return List.generate(38, (index) {
+      final fromLeft = index.isEven;
+      final angle = fromLeft
+          ? -math.pi * 0.42 + random.nextDouble() * math.pi * 0.32
+          : -math.pi * 0.58 - random.nextDouble() * math.pi * 0.32;
+      final speed = 0.42 + random.nextDouble() * 0.55;
+      return _ConfettiParticle(
+        startX: fromLeft
+            ? 0.04 + random.nextDouble() * 0.18
+            : 0.78 + random.nextDouble() * 0.18,
+        startY: 0.18 + random.nextDouble() * 0.25,
+        vx: math.cos(angle) * speed,
+        vy: math.sin(angle) * speed,
+        gravity: 0.95 + random.nextDouble() * 0.45,
+        size: 4.5 + random.nextDouble() * 4.5,
+        rotationSpeed: (random.nextDouble() - 0.5) * 10,
+        phase: random.nextDouble() * 0.35,
+        isCircle: index % 4 == 0,
+        color: _palette[index % _palette.length],
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        return CustomPaint(
+          painter: _ConfettiPainter(
+            particles: _particles,
+            progress: _controller.value,
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ConfettiParticle {
+  final double startX;
+  final double startY;
+  final double vx;
+  final double vy;
+  final double gravity;
+  final double size;
+  final double rotationSpeed;
+  final double phase;
+  final bool isCircle;
+  final Color color;
+
+  const _ConfettiParticle({
+    required this.startX,
+    required this.startY,
+    required this.vx,
+    required this.vy,
+    required this.gravity,
+    required this.size,
+    required this.rotationSpeed,
+    required this.phase,
+    required this.isCircle,
+    required this.color,
+  });
+}
+
+class _ConfettiPainter extends CustomPainter {
+  final List<_ConfettiParticle> particles;
+  final double progress;
+
+  _ConfettiPainter({required this.particles, required this.progress});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final p in particles) {
+      final t = ((progress - p.phase) / (1 - p.phase)).clamp(0.0, 1.0);
+      if (t <= 0) continue;
+
+      final x = (p.startX + p.vx * t * 0.72) * size.width;
+      final y =
+          (p.startY + p.vy * t * 0.65 + 0.5 * p.gravity * t * t) * size.height;
+      final opacity = t < 0.7 ? 1.0 : ((1 - t) / 0.3).clamp(0.0, 1.0);
+      if (opacity <= 0.01) continue;
+
+      final paint = Paint()..color = p.color.withValues(alpha: opacity);
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.rotate(p.rotationSpeed * t);
+      if (p.isCircle) {
+        canvas.drawCircle(Offset.zero, p.size * 0.45, paint);
+      } else {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(
+              center: Offset.zero,
+              width: p.size,
+              height: p.size * 0.55,
+            ),
+            const Radius.circular(1),
+          ),
+          paint,
+        );
+      }
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ConfettiPainter oldDelegate) =>
+      oldDelegate.progress != progress;
 }
 
 class _TossNotchBanner extends StatelessWidget {
