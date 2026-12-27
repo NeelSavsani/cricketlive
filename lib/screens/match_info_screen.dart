@@ -14,12 +14,14 @@ class MatchInfoScreen extends StatefulWidget {
   final String matchId;
   final int initialTab;
   final bool isLiveMatch;
+  final bool openLiveTab;
 
   const MatchInfoScreen({
     super.key,
     required this.matchId,
     this.initialTab = 0,
     this.isLiveMatch = false,
+    this.openLiveTab = false,
   });
 
   @override
@@ -589,9 +591,14 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     );
     final currentInning = int.tryParse(_liveText('current_inning', '1')) ?? 1;
     final isSecondInning = currentInning == 2;
+    final opponentShort = _liveText(
+      isTeamA ? 'team_b_short' : 'team_a_short',
+      _text(isTeamA ? 'team_b_short' : 'team_a_short'),
+    );
     final opponentScore = _liveText(
       isTeamA ? 'team_b_scores' : 'team_a_scores',
     );
+    final opponentOver = _liveText(isTeamA ? 'team_b_over' : 'team_a_over');
     final needRunBall = _liveText('need_run_ball', _text('need_run_ball'));
     final needMatch = RegExp(
       r'(\d+)\s*runs?\s*(?:in|from)\s*(\d+)\s*balls?',
@@ -638,6 +645,25 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     final ballsRem = rawBallsRem.isNotEmpty
         ? rawBallsRem
         : (ballsRemInt?.toString() ?? '–');
+
+    String validTestValue(String key) {
+      final raw = _liveText(key, _text(key));
+      if (raw.isEmpty) return '';
+      if (const {'null', 'none', 'false', '0'}.contains(raw.toLowerCase())) {
+        return '';
+      }
+      return raw;
+    }
+
+    final testDay = validTestValue('test_day');
+    final testSession = validTestValue('test_session');
+    final hasTestDaySession = testDay.isNotEmpty && testSession.isNotEmpty;
+    final dayValue = testDay
+        .replaceFirst(RegExp(r'^day\s+', caseSensitive: false), '')
+        .trim();
+    final sessionValue = testSession
+        .replaceFirst(RegExp(r'^session\s+', caseSensitive: false), '')
+        .trim();
 
     final runRate = _liveText('curr_rate', '–');
     final rawReqRate = _liveText(
@@ -784,17 +810,40 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                         horizontal: 14,
                         vertical: 11,
                       ),
-                      child: Text(
-                        score.isEmpty && over.isEmpty
-                            ? battingShort
-                            : '$battingShort $score${over.isEmpty ? '' : ' ($over)'}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF1A1A1A),
-                        ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              score.isEmpty && over.isEmpty
+                                  ? battingShort
+                                  : '$battingShort $score${over.isEmpty ? '' : ' ($over)'}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ),
+                          if (isSecondInning && opponentScore.isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                '$opponentShort $opponentScore${opponentOver.isEmpty ? '' : ' ($opponentOver)'}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.right,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.secondary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ],
@@ -863,22 +912,84 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                 ),
                 Column(
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Flexible(
-                          child: _metricPair('Runs Needed: ', runsNeeded),
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: _metricPair(
-                            'Balls Rem: ',
-                            ballsRem,
-                            align: TextAlign.right,
+                    if (hasTestDaySession)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: _metricPair('Runs Needed: ', runsNeeded),
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.center,
+                              child: _metricPair(
+                                'Balls Rem: ',
+                                ballsRem,
+                                align: TextAlign.center,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: Text.rich(
+                                TextSpan(
+                                  text: 'Day ',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w400,
+                                    color: Color(0xFF33363B),
+                                  ),
+                                  children: [
+                                    TextSpan(
+                                      text: dayValue,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        color: Color(0xFF1A1A1A),
+                                      ),
+                                    ),
+                                    const TextSpan(text: ': Session '),
+                                    TextSpan(
+                                      text: sessionValue,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        color: Color(0xFF1A1A1A),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.right,
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    else
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(
+                            child: _metricPair('Runs Needed: ', runsNeeded),
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: _metricPair(
+                              'Balls Rem: ',
+                              ballsRem,
+                              align: TextAlign.right,
+                            ),
+                          ),
+                        ],
+                      ),
                     const Divider(
                       height: 20,
                       thickness: 1,
@@ -2920,7 +3031,9 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
   @override
   Widget build(BuildContext context) {
     final tabCount = _isLive ? 7 : 6;
-    final requestedIndex = _isLive && widget.initialTab > 0
+    final requestedIndex = widget.openLiveTab && _isLive
+        ? 1
+        : _isLive && widget.initialTab > 0
         ? widget.initialTab + 1
         : widget.initialTab;
     final initialIndex = requestedIndex.clamp(0, tabCount - 1);
@@ -3688,16 +3801,13 @@ class _LiveBannerIndicatorState extends State<_LiveBannerIndicator>
       children: [
         FadeTransition(
           opacity: _opacity,
-          child: Container(
-            width: 6,
-            height: 6,
-            decoration: const BoxDecoration(
-              color: Color(0xFFE53935),
-              shape: BoxShape.circle,
-            ),
+          child: const Icon(
+            Icons.sensors,
+            color: Color(0xFFE53935),
+            size: 12,
           ),
         ),
-        const SizedBox(width: 5),
+        const SizedBox(width: 4),
         const Text(
           'LIVE',
           style: TextStyle(

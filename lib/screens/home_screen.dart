@@ -497,7 +497,11 @@ class MatchCard extends StatelessWidget {
     this.useLiveCardLayout = false,
   });
 
-  void _openMatch(BuildContext context, {int initialTab = 0}) {
+  void _openMatch(
+    BuildContext context, {
+    int initialTab = 0,
+    bool openLiveTab = false,
+  }) {
     final id = match['match_id']?.toString() ?? '';
     if (id.isEmpty) {
       ScaffoldMessenger.of(
@@ -511,6 +515,7 @@ class MatchCard extends StatelessWidget {
           matchId: id,
           initialTab: initialTab,
           isLiveMatch: isLive,
+          openLiveTab: openLiveTab,
         ),
       ),
     );
@@ -525,6 +530,11 @@ class MatchCard extends StatelessWidget {
     return status.contains('live') ||
         status.contains('stumps') ||
         _dayStumpsText.isNotEmpty;
+  }
+
+  bool get _isActivelyLive {
+    final status = _text(match['match_status']).toLowerCase();
+    return isLive && !status.contains('stumps') && _dayStumpsText.isEmpty;
   }
 
   bool get _isTestMatch =>
@@ -906,7 +916,7 @@ class MatchCard extends StatelessWidget {
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => _openMatch(context),
+      onTap: () => _openMatch(context, openLiveTab: _isActivelyLive),
       child: Container(
         margin: EdgeInsets.only(bottom: useLiveCardLayout ? 8 : 16),
         decoration: BoxDecoration(
