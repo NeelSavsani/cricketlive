@@ -8,4 +8,8 @@ class AppColors {
   static const result = Color(0xFFD9535B);
   static const appPrimary = Color(0xFF095843);
   static const stumps = Color(0xFFa77406);
+  static const ballFour = Color(0xFF0E64D2);
+  static const ballSix = Color(0xFF7B1FA2);
+  static const ballRun = Color(0xFF439A46);
+  static const ballWicket = Color(0xFFE84F3B);
 }

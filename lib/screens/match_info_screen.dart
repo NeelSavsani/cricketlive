@@ -44,6 +44,11 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
   bool _squadLoading = false;
   bool _squadError = false;
   bool _squadRequested = false;
+  Map<String, dynamic>? _commentaryData;
+  bool _commentaryLoading = false;
+  bool _commentaryError = false;
+  bool _commentaryRequested = false;
+  String? _selectedCommentaryInning;
   bool _loading = true;
   bool _fetching = false;
   bool _didNotBatExpanded = false;
@@ -2291,13 +2296,13 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     final isSix = token == '6';
     final isSingleToTriple = token == '1' || token == '2' || token == '3';
     final bgColor = isWicket
-        ? const Color(0xFFE84F3B)
+        ? AppColors.ballWicket
         : isFour
-        ? const Color(0xFF0E64D2)
+        ? AppColors.ballFour
         : isSix
-        ? const Color(0xFF7B1FA2)
+        ? AppColors.ballSix
         : isSingleToTriple
-        ? const Color(0xFF439A46)
+        ? AppColors.ballRun
         : Colors.white;
     final hasSolidFill = isWicket || isFour || isSix || isSingleToTriple;
 
@@ -2623,6 +2628,682 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
   }
 
   int get _squadTabIndex => _isLive ? 2 : 1;
+
+  int get _commentaryTabIndex => _isLive ? 3 : 2;
+
+  Future<void> _loadCommentary({bool force = false}) async {
+    if (_commentaryLoading || (!force && _commentaryRequested)) return;
+    if (!mounted) return;
+    setState(() {
+      _commentaryLoading = true;
+      _commentaryError = false;
+      _commentaryRequested = true;
+    });
+    try {
+      final data = await ApiService().fetchCommentary(widget.matchId);
+      if (!mounted) return;
+      final sortedInnings = _sortedInningKeys(data);
+      setState(() {
+        _commentaryData = data;
+        _commentaryLoading = false;
+        if (sortedInnings.isNotEmpty) {
+          if (_selectedCommentaryInning == null ||
+              !data.containsKey(_selectedCommentaryInning)) {
+            _selectedCommentaryInning = sortedInnings.last;
+          }
+        } else {
+          _selectedCommentaryInning = null;
+        }
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _commentaryLoading = false;
+        _commentaryError = true;
+      });
+      debugPrint('Unable to load commentary: $error');
+    }
+  }
+
+  List<String> _sortedInningKeys(Map<String, dynamic> data) {
+    int inningNum(String key) =>
+        int.tryParse(RegExp(r'\d+').firstMatch(key)?.group(0) ?? '') ?? 0;
+
+    final keys = data.keys
+        .where((key) => data[key] is Map && (data[key] as Map).isNotEmpty)
+        .toList();
+    keys.sort((a, b) => inningNum(a).compareTo(inningNum(b)));
+    return keys;
+  }
+
+  String _inningTabLabel(String rawKey) {
+    final number =
+        int.tryParse(RegExp(r'\d+').firstMatch(rawKey)?.group(0) ?? '') ?? 0;
+    switch (number) {
+      case 1:
+        return '1st Innings';
+      case 2:
+        return '2nd Innings';
+      case 3:
+        return '3rd Innings';
+      case 4:
+        return '4th Innings';
+      default:
+        return rawKey;
+    }
+  }
+
+  List<_CommentaryOver> _parseCommentaryOvers(dynamic rawInning) {
+    if (rawInning is! Map) return const [];
+    final overs = <_CommentaryOver>[];
+    rawInning.forEach((key, value) {
+      final overKey = key.toString();
+      final overNumber =
+          int.tryParse(RegExp(r'\d+').firstMatch(overKey)?.group(0) ?? '') ?? 0;
+      if (value is! List || value.isEmpty) return;
+      final balls = <_CommentaryBall>[];
+      for (final item in value) {
+        if (item is! Map) continue;
+        final ball = _CommentaryBall.fromJson(Map<String, dynamic>.from(item));
+        if (ball.type == 1 || ball.title.isNotEmpty || ball.overs.isNotEmpty) {
+          balls.add(ball);
+        }
+      }
+      if (balls.isEmpty) return;
+      balls.sort((a, b) => b.sortValue.compareTo(a.sortValue));
+      overs.add(_CommentaryOver(overNumber: overNumber, balls: balls));
+    });
+    overs.sort((a, b) => b.overNumber.compareTo(a.overNumber));
+    return overs;
+  }
+
+  Widget _commentaryTab() {
+    final data = _commentaryData ?? const <String, dynamic>{};
+    final inningKeys = _sortedInningKeys(data);
+    final activeInning =
+        _selectedCommentaryInning != null &&
+            inningKeys.contains(_selectedCommentaryInning)
+        ? _selectedCommentaryInning!
+        : (inningKeys.isNotEmpty ? inningKeys.last : '');
+    final overs = activeInning.isEmpty
+        ? const <_CommentaryOver>[]
+        : _parseCommentaryOvers(data[activeInning]);
+    final latestInningKey = inningKeys.isNotEmpty ? inningKeys.last : '';
+    final isViewingLatestInning =
+        activeInning.isNotEmpty && activeInning == latestInningKey;
+
+    Widget body;
+    if (_commentaryLoading && _commentaryData == null) {
+      body = const Center(
+        child: CircularProgressIndicator(color: AppColors.appPrimary),
+      );
+    } else if (_commentaryError && _commentaryData == null) {
+      body = Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Unable to load commentary.'),
+            TextButton(
+              onPressed: () => _loadCommentary(force: true),
+              child: const Text('Retry'),
+            ),
+          ],
+        ),
+      );
+    } else if (inningKeys.isEmpty || overs.isEmpty) {
+      body = RefreshIndicator(
+        color: AppColors.appPrimary,
+        onRefresh: () => _loadCommentary(force: true),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: const [
+            SizedBox(height: 120),
+            Center(
+              child: Text(
+                'Commentary is not available for this match.',
+                style: TextStyle(color: AppColors.secondary),
+              ),
+            ),
+          ],
+        ),
+      );
+    } else {
+      body = RefreshIndicator(
+        color: AppColors.appPrimary,
+        onRefresh: () => _loadCommentary(force: true),
+        child: ColoredBox(
+          color: const Color(0xFFF4F5F7),
+          child: ListView.builder(
+            padding: const EdgeInsets.fromLTRB(10, 10, 10, 20),
+            itemCount: overs.length,
+            itemBuilder: (context, index) {
+              final over = overs[index];
+              final showLiveSummary =
+                  isViewingLatestInning &&
+                  index == 0 &&
+                  _liveData != null &&
+                  _liveData!.isNotEmpty;
+              return _commentaryOverCard(
+                over,
+                showLiveSummary: showLiveSummary,
+              );
+            },
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      children: [
+        // Team header bar matching the commentary design
+        Container(
+          color: Colors.white,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.screenEdges,
+            vertical: 10,
+          ),
+          child: Row(
+            children: [
+              _squadTeamAvatar('team_a_img'),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  _text('team_a_short', 'TEAM A'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.primary,
+                  ),
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 8),
+                child: Icon(
+                  Icons.swap_horiz,
+                  size: 18,
+                  color: AppColors.secondary,
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  _text('team_b_short', 'TEAM B'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.primary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              _squadTeamAvatar('team_b_img'),
+            ],
+          ),
+        ),
+        if (inningKeys.isNotEmpty)
+          Container(
+            width: double.infinity,
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(
+                top: BorderSide(color: Color(0xFFF0F1F3)),
+                bottom: BorderSide(color: Color(0xFFE5E7EB)),
+              ),
+            ),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minWidth: MediaQuery.of(context).size.width,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (final key in inningKeys)
+                      _commentaryInningTab(
+                        label: _inningTabLabel(key),
+                        selected: key == activeInning,
+                        onTap: () =>
+                            setState(() => _selectedCommentaryInning = key),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        Expanded(child: body),
+      ],
+    );
+  }
+
+  Widget _commentaryInningTab({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) => InkWell(
+    onTap: onTap,
+    child: Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: selected ? const Color(0xFF1A1A1A) : Colors.transparent,
+            width: 2.5,
+          ),
+        ),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 13.5,
+          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+          color: selected ? const Color(0xFF1A1A1A) : AppColors.secondary,
+        ),
+      ),
+    ),
+  );
+
+  Widget _commentaryOverCard(
+    _CommentaryOver over, {
+    required bool showLiveSummary,
+  }) {
+    final headerText = over.isComplete
+        ? 'END OF OVER : ${over.overNumber}'
+        : 'OVER : ${over.overNumber}';
+    final runsLabel = '${over.totalRuns} ${over.totalRuns == 1 ? 'run' : 'runs'}';
+    final stripBalls = over.chronologicalBalls;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: const Color(0xFFEBECEE), width: 1),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  headerText,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF1A1A1A),
+                    letterSpacing: 0.2,
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFDEEEE),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    runsLabel,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.result,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final ball in stripBalls)
+                  _commentaryBallBadge(ball, size: 28),
+              ],
+            ),
+          ),
+          if (showLiveSummary) _commentaryLiveSummaryBox(),
+          const Divider(height: 1, thickness: 1, color: Color(0xFFECEEF1)),
+          for (var i = 0; i < over.balls.length; i++) ...[
+            if (i > 0 &&
+                _commentaryHighlightColor(over.balls[i]) == null &&
+                _commentaryHighlightColor(over.balls[i - 1]) == null)
+              const Divider(
+                height: 1,
+                thickness: 1,
+                indent: 14,
+                endIndent: 14,
+                color: Color(0xFFF0F1F3),
+              ),
+            _commentaryBallRow(over.balls[i]),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _commentaryLiveSummaryBox() {
+    final data = _liveData ?? const <String, dynamic>{};
+    final battingId = _liveText('batting_team');
+    final teamAId = _liveText('team_a_id');
+    final isTeamA = battingId.isEmpty ? true : battingId == teamAId;
+    final teamShort = _liveText(
+      isTeamA ? 'team_a_short' : 'team_b_short',
+      _text(isTeamA ? 'team_a_short' : 'team_b_short'),
+    );
+    final rawScore = _liveText(isTeamA ? 'team_a_scores' : 'team_b_scores');
+    final displayScore = rawScore.replaceAll('-', '/');
+    final batsmen = (data['batsman'] as List?)?.whereType<Map>().toList() ?? [];
+    final bowler = _liveMap(
+      data['bolwer'] ?? data['bowler'] ?? data['last_bolwer'],
+    );
+    if (displayScore.isEmpty && batsmen.isEmpty && bowler.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    String playerValue(Map p, List<String> keys, [String fallback = '0']) {
+      for (final key in keys) {
+        final v = p[key]?.toString().trim() ?? '';
+        if (v.isNotEmpty) return v;
+      }
+      return fallback;
+    }
+
+    String bowlerShortName(String full) {
+      final parts = full.trim().split(RegExp(r'\s+'));
+      return parts.isEmpty ? full : parts.last;
+    }
+
+    final bowlerName = playerValue(bowler, ['name', 'player_name'], '');
+    final bowlerFigures = bowler.isEmpty
+        ? ''
+        : '${playerValue(bowler, ['over', 'overs'])}-${playerValue(bowler, ['maiden', 'maidens'])}-${playerValue(bowler, ['run', 'runs'])}-${playerValue(bowler, ['wicket', 'wickets'])}';
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+      decoration: BoxDecoration(
+        border: Border.all(color: const Color(0xFFF0F1F3)),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: IntrinsicHeight(
+        child: Row(
+          children: [
+            Container(
+              constraints: const BoxConstraints(minWidth: 68),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFBECEC),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    displayScore.isEmpty ? '–' : displayScore,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF1A1A1A),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    teamShort,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.secondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            for (var i = 0; i < 2; i++)
+              Expanded(
+                child: i < batsmen.length
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              '${playerValue(batsmen[i], ['run', 'runs'])} (${playerValue(batsmen[i], ['ball', 'balls'])})',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF1A1A1A),
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              playerValue(
+                                batsmen[i],
+                                ['name', 'player_name'],
+                                '',
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.secondary,
+                                height: 1.15,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            if (bowlerFigures.isNotEmpty) ...[
+              const VerticalDivider(
+                width: 12,
+                thickness: 1,
+                indent: 4,
+                endIndent: 4,
+                color: Color(0xFFE5E7EB),
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          bowlerFigures,
+                          maxLines: 1,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF1A1A1A),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        bowlerShortName(bowlerName),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.secondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Color? _commentaryHighlightColor(_CommentaryBall ball) {
+    if (ball.isWicket) return AppColors.result;
+    final upper = ball.badgeLabel.toUpperCase();
+    if (upper == '4') return AppColors.ballFour;
+    if (upper == '6') return AppColors.ballSix;
+    return null;
+  }
+
+  Widget _commentaryBallBadge(_CommentaryBall ball, {double size = 30}) {
+    final label = ball.badgeLabel;
+    final upper = label.toUpperCase();
+    final isWicket = ball.isWicket;
+    final isFour = !isWicket && upper == '4';
+    final isSix = !isWicket && upper == '6';
+    final isExtra =
+        !isWicket &&
+        (upper.contains('WD') ||
+            upper.contains('NB') ||
+            upper.contains('LB') ||
+            upper == 'B');
+
+    final bgColor = isWicket
+        ? AppColors.result
+        : isFour
+        ? AppColors.ballFour
+        : isSix
+        ? AppColors.ballSix
+        : isExtra
+        ? const Color(0xFFFFF3E0)
+        : const Color(0xFFEFF0F2);
+
+    final fgColor = (isWicket || isFour || isSix)
+        ? Colors.white
+        : isExtra
+        ? const Color(0xFFB26A00)
+        : const Color(0xFF1A1A1A);
+
+    final isWideLabel = label.length > 2;
+
+    return Container(
+      constraints: BoxConstraints(
+        minWidth: size,
+        minHeight: size,
+      ),
+      width: isWideLabel ? null : size,
+      height: size,
+      padding: isWideLabel
+          ? const EdgeInsets.symmetric(horizontal: 6)
+          : EdgeInsets.zero,
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(size / 2),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: label == '•'
+              ? size * 0.56
+              : isWideLabel
+              ? size * 0.34
+              : size * 0.42,
+          fontWeight: FontWeight.w600,
+          color: fgColor,
+          height: 1,
+        ),
+      ),
+    );
+  }
+
+  Widget _commentaryBallRow(_CommentaryBall ball) {
+    final highlightColor = _commentaryHighlightColor(ball);
+    final isHighlighted = highlightColor != null;
+
+    return Container(
+      margin: isHighlighted
+          ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
+          : EdgeInsets.zero,
+      padding: EdgeInsets.symmetric(
+        horizontal: isHighlighted ? 10 : 14,
+        vertical: 12,
+      ),
+      decoration: isHighlighted
+          ? BoxDecoration(
+              color: highlightColor.withValues(alpha: 0.2),
+              border: Border.all(color: highlightColor, width: 1),
+              borderRadius: BorderRadius.circular(10),
+            )
+          : null,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 44,
+            child: Column(
+              children: [
+                _commentaryBallBadge(ball, size: 32),
+                if (ball.overs.isNotEmpty) ...[
+                  const SizedBox(height: 5),
+                  Text(
+                    ball.overs,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                      color: Color(0xFF1A1A1A),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (ball.title.isNotEmpty)
+                  Text(
+                    ball.title,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF1A1A1A),
+                      height: 1.3,
+                    ),
+                  ),
+                if (ball.description.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    ball.description,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: isHighlighted
+                          ? const Color(0xFF22252A)
+                          : const Color(0xFF6B7077),
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Future<void> _loadSquads() async {
     if (_squadLoading || _squadRequested) return;
@@ -3110,6 +3791,8 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                 child: _SquadTabWatcher(
                   squadTabIndex: _squadTabIndex,
                   onSquadSelected: _loadSquads,
+                  commentaryTabIndex: _commentaryTabIndex,
+                  onCommentarySelected: _loadCommentary,
                   child: Column(
                     children: [
                       if (!_isLive) _teamHeader(),
@@ -3150,8 +3833,8 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                             _infoTable(),
                             if (_isLive) _liveTab(),
                             _squadTab(),
+                            _commentaryTab(),
                             for (final name in [
-                              'Commentary',
                               'Score card',
                               'Points table',
                               'Odds history',
@@ -3658,11 +4341,15 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
 class _SquadTabWatcher extends StatefulWidget {
   final int squadTabIndex;
   final VoidCallback onSquadSelected;
+  final int? commentaryTabIndex;
+  final VoidCallback? onCommentarySelected;
   final Widget child;
 
   const _SquadTabWatcher({
     required this.squadTabIndex,
     required this.onSquadSelected,
+    this.commentaryTabIndex,
+    this.onCommentarySelected,
     required this.child,
   });
 
@@ -3687,14 +4374,20 @@ class _SquadTabWatcherState extends State<_SquadTabWatcher> {
   @override
   void didUpdateWidget(covariant _SquadTabWatcher oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.squadTabIndex != widget.squadTabIndex) {
+    if (oldWidget.squadTabIndex != widget.squadTabIndex ||
+        oldWidget.commentaryTabIndex != widget.commentaryTabIndex) {
       _handleTabChanged();
     }
   }
 
   void _handleTabChanged() {
-    if (_controller?.index == widget.squadTabIndex) {
+    final index = _controller?.index;
+    if (index == widget.squadTabIndex) {
       widget.onSquadSelected();
+    }
+    if (widget.commentaryTabIndex != null &&
+        index == widget.commentaryTabIndex) {
+      widget.onCommentarySelected?.call();
     }
   }
 
@@ -4260,4 +4953,132 @@ class _MatchMomentumPainter extends CustomPainter {
     }
     return false;
   }
+}
+
+class _CommentaryBall {
+  final int commentaryId;
+  final int type;
+  final String overs;
+  final String wicket;
+  final String wides;
+  final String byes;
+  final String legbyes;
+  final String noballs;
+  final String runs;
+  final String title;
+  final String description;
+
+  const _CommentaryBall({
+    required this.commentaryId,
+    required this.type,
+    required this.overs,
+    required this.wicket,
+    required this.wides,
+    required this.byes,
+    required this.legbyes,
+    required this.noballs,
+    required this.runs,
+    required this.title,
+    required this.description,
+  });
+
+  factory _CommentaryBall.fromJson(Map<String, dynamic> json) {
+    final data = json['data'] is Map
+        ? Map<String, dynamic>.from(json['data'] as Map)
+        : const <String, dynamic>{};
+
+    String str(dynamic value) => value?.toString().trim() ?? '';
+
+    return _CommentaryBall(
+      commentaryId: int.tryParse(str(json['commentary_id'])) ?? 0,
+      type: int.tryParse(str(json['type'])) ?? 1,
+      overs: str(data['overs']),
+      wicket: str(data['wicket']),
+      wides: str(data['wides']),
+      byes: str(data['byes']),
+      legbyes: str(data['legbyes']),
+      noballs: str(data['noballs']),
+      runs: str(data['runs']),
+      title: str(data['title']),
+      description: str(data['description']),
+    );
+  }
+
+  bool get isWicket => wicket.isNotEmpty && wicket != '0';
+
+  bool get isLegal {
+    final upper = runs.toUpperCase();
+    return !upper.contains('WD') && !upper.contains('NB');
+  }
+
+  String get badgeLabel {
+    if (isWicket) return 'W';
+    if (runs.isEmpty || runs == '0') return '•';
+    return runs;
+  }
+
+  double get sortValue {
+    final parsed = double.tryParse(overs);
+    if (parsed != null) return parsed;
+    return commentaryId.toDouble();
+  }
+
+  int get totalRuns {
+    final token = runs.trim().toUpperCase();
+    final direct = int.tryParse(token);
+    if (direct != null) {
+      return isWicket ? 0 : direct;
+    }
+
+    final digitsMatch = RegExp(r'\d+').firstMatch(token);
+    final digits = digitsMatch == null
+        ? 0
+        : (int.tryParse(digitsMatch.group(0)!) ?? 0);
+
+    if (token.contains('WD')) {
+      final extra = int.tryParse(wides) ?? 0;
+      if (digits > 0) return digits;
+      return extra > 0 ? extra : 1;
+    }
+    if (token.contains('NB')) {
+      final extra = int.tryParse(noballs) ?? 0;
+      if (digits > 0) return digits + 1;
+      return extra > 0 ? extra : 1;
+    }
+    if (token.contains('LB')) {
+      final extra = int.tryParse(legbyes) ?? 0;
+      if (extra > 0) return extra;
+      if (digits > 0) return digits;
+      final descUpper = description.toUpperCase();
+      if (descUpper.startsWith('FOUR')) return 4;
+      if (descUpper.startsWith('SIX')) return 6;
+      return 0;
+    }
+    if (token == 'B' || token.endsWith('B')) {
+      final extra = int.tryParse(byes) ?? 0;
+      if (extra > 0) return extra;
+      if (digits > 0) return digits;
+      final descUpper = description.toUpperCase();
+      if (descUpper.startsWith('FOUR')) return 4;
+      if (descUpper.startsWith('SIX')) return 6;
+      return 0;
+    }
+    return digits;
+  }
+}
+
+class _CommentaryOver {
+  final int overNumber;
+  final List<_CommentaryBall> balls;
+
+  const _CommentaryOver({
+    required this.overNumber,
+    required this.balls,
+  });
+
+  List<_CommentaryBall> get chronologicalBalls => balls.reversed.toList();
+
+  int get totalRuns => balls.fold<int>(0, (sum, ball) => sum + ball.totalRuns);
+
+  bool get isComplete => balls.where((ball) => ball.isLegal).length >= 6;
 }
