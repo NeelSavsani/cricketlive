@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../services/api_service.dart';
@@ -60,6 +61,11 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
   bool _scorecardInningInitialized = false;
   bool _loading = true;
   bool _fetching = false;
+  bool _isMuted = false;
+  bool _isOnLiveTab = false;
+  final FlutterTts _tts = FlutterTts();
+  bool _ttsInitialized = false;
+  String? _lastSpokenSignature;
   bool _inning1Expanded = true;
   bool _inning2Expanded = false;
   final PageStorageBucket _tabStorageBucket = PageStorageBucket();
@@ -67,8 +73,103 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
   @override
   void initState() {
     super.initState();
+    _isOnLiveTab = widget.openLiveTab && widget.isLiveMatch;
+    _initTts();
     _fetch();
     if (widget.isLiveMatch) _startLiveRefresh();
+  }
+
+  Future<void> _initTts() async {
+    if (_ttsInitialized) return;
+    _ttsInitialized = true;
+    try {
+      await _tts.setLanguage('en-IN');
+      await _tts.setSpeechRate(0.5);
+      await _tts.setVolume(1.0);
+      await _tts.setPitch(1.0);
+    } catch (error) {
+      debugPrint('Unable to initialize TTS: $error');
+    }
+  }
+
+  Future<void> _stopSpeech() async {
+    try {
+      await _tts.stop();
+    } catch (error) {
+      debugPrint('Unable to stop TTS: $error');
+    }
+  }
+
+  String _firstCircleSpeechText(String raw) {
+    final cleaned = raw
+        .replaceAll(RegExp(r'[:;]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (cleaned.isEmpty) return '';
+    switch (cleaned.toLowerCase()) {
+      case '0':
+        return 'Dot Ball';
+      case '1':
+        return 'One Run';
+      case '2':
+        return 'Two Run';
+      case '3':
+        return 'Three Run';
+      case '4':
+        return 'Four';
+      case '6':
+        return 'Six';
+      case 'ball':
+        return 'Ball Start';
+      case 'over':
+        return 'Over Complete';
+      default:
+        return cleaned;
+    }
+  }
+
+  Future<void> _handleLiveSpeech(Map<String, dynamic> data) async {
+    final rawCircle = (data['first_circle'] ?? '').toString().trim();
+    if (rawCircle.isEmpty) return;
+
+    final battingId = (data['batting_team'] ?? '').toString().trim();
+    final teamAId = (data['team_a_id'] ?? '').toString().trim();
+    final isTeamA = battingId.isEmpty ? true : battingId == teamAId;
+    final over = (data[isTeamA ? 'team_a_over' : 'team_b_over'] ?? '')
+        .toString()
+        .trim();
+    final score = (data[isTeamA ? 'team_a_scores' : 'team_b_scores'] ?? '')
+        .toString()
+        .trim();
+    final signature = '$rawCircle|$over|$score';
+
+    if (!_isLive || !_isOnLiveTab || _isMuted) {
+      // Keep signature synced while muted/away so returning doesn't replay old balls.
+      _lastSpokenSignature = signature;
+      return;
+    }
+
+    if (signature == _lastSpokenSignature) return;
+    _lastSpokenSignature = signature;
+
+    final speechText = _firstCircleSpeechText(rawCircle);
+    if (speechText.isEmpty) return;
+
+    try {
+      await _initTts();
+      await _tts.stop();
+      await _tts.speak(speechText);
+    } catch (error) {
+      debugPrint('Unable to speak update: $error');
+    }
+  }
+
+  void _onLiveTabVisibilityChanged(bool isActive) {
+    if (_isOnLiveTab == isActive) return;
+    _isOnLiveTab = isActive;
+    if (!isActive) {
+      _stopSpeech();
+    }
   }
 
   void _startLiveRefresh() {
@@ -93,6 +194,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
         _liveData = data;
         _liveLoading = false;
       });
+      _handleLiveSpeech(data);
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -1203,7 +1305,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                     child: const Text(
                       'Did not bat',
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 14,
                         fontWeight: FontWeight.w500,
                         color: Color(0xFF1F1F1F),
                       ),
@@ -1216,7 +1318,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                       child: Text(
                         yetToBat.join(', '),
                         style: const TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 14,
                           color: Color(0xFF44484E),
                           height: 1.45,
                         ),
@@ -2809,11 +2911,11 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                         ),
                       ),
                     ),
-                    _ScorecardStatHeader('R', width: 34),
-                    _ScorecardStatHeader('B', width: 34),
-                    _ScorecardStatHeader('4s', width: 28),
-                    _ScorecardStatHeader('6s', width: 28),
-                    _ScorecardStatHeader('SR', width: 48),
+                    _ScorecardStatHeader('R', width: 38),
+                    _ScorecardStatHeader('B', width: 38),
+                    _ScorecardStatHeader('4s', width: 34),
+                    _ScorecardStatHeader('6s', width: 34),
+                    _ScorecardStatHeader('SR', width: 54),
                   ],
                 ),
               ),
@@ -2899,7 +3001,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                       const Text(
                         'Did not bat',
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 13,
                           fontWeight: FontWeight.w600,
                           color: Color(0xFF1A1A1A),
                         ),
@@ -2908,7 +3010,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                       Text(
                         yetToBat.join(', '),
                         style: const TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 13,
                           color: Color(0xFF5F6368),
                           height: 1.4,
                         ),
@@ -2938,11 +3040,11 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                           ),
                         ),
                       ),
-                      _ScorecardStatHeader('O', width: 36),
-                      _ScorecardStatHeader('M', width: 28),
-                      _ScorecardStatHeader('R', width: 32),
-                      _ScorecardStatHeader('W', width: 28),
-                      _ScorecardStatHeader('ER', width: 46),
+                      _ScorecardStatHeader('O', width: 42),
+                      _ScorecardStatHeader('M', width: 34),
+                      _ScorecardStatHeader('R', width: 38),
+                      _ScorecardStatHeader('W', width: 34),
+                      _ScorecardStatHeader('ER', width: 52),
                     ],
                   ),
                 ),
@@ -2972,15 +3074,15 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                         child: Text(
                           'FALL OF WICKETS',
                           style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
                             color: Color(0xFF22252A),
                             letterSpacing: 0.2,
                           ),
                         ),
                       ),
-                      _ScorecardStatHeader('SCORE', width: 56),
-                      _ScorecardStatHeader('OVER', width: 48),
+                      _ScorecardStatHeader('SCORE', width: 72),
+                      _ScorecardStatHeader('OVER', width: 64),
                     ],
                   ),
                 ),
@@ -3009,8 +3111,8 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                   child: const Text(
                     'PARTNERSHIPS',
                     style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
                       color: Color(0xFF22252A),
                       letterSpacing: 0.2,
                     ),
@@ -3069,11 +3171,11 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                   ),
                 ),
               ),
-              _ScorecardStatValue(run, width: 34, bold: true),
-              _ScorecardStatValue(ball, width: 34),
-              _ScorecardStatValue(fours, width: 28),
-              _ScorecardStatValue(sixes, width: 28),
-              _ScorecardStatValue(sr, width: 48),
+              _ScorecardStatValue(run, width: 38, bold: true),
+              _ScorecardStatValue(ball, width: 38),
+              _ScorecardStatValue(fours, width: 34),
+              _ScorecardStatValue(sixes, width: 34),
+              _ScorecardStatValue(sr, width: 54),
             ],
           ),
           if (outBy.isNotEmpty) ...[
@@ -3115,11 +3217,11 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
               ),
             ),
           ),
-          _ScorecardStatValue(over, width: 36),
-          _ScorecardStatValue(maiden, width: 28),
-          _ScorecardStatValue(run, width: 32),
-          _ScorecardStatValue(wicket, width: 28, bold: true),
-          _ScorecardStatValue(econ, width: 46),
+          _ScorecardStatValue(over, width: 42),
+          _ScorecardStatValue(maiden, width: 34),
+          _ScorecardStatValue(run, width: 38),
+          _ScorecardStatValue(wicket, width: 34, bold: true),
+          _ScorecardStatValue(econ, width: 52),
         ],
       ),
     );
@@ -3141,14 +3243,14 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                fontSize: 13,
+                fontSize: 14,
                 fontWeight: FontWeight.w500,
                 color: Color(0xFF1A1A1A),
               ),
             ),
           ),
-          _ScorecardStatValue('$score-$wkNum', width: 56, bold: true),
-          _ScorecardStatValue(over, width: 48),
+          _ScorecardStatValue('$score-$wkNum', width: 72, bold: true),
+          _ScorecardStatValue(over, width: 64),
         ],
       ),
     );
@@ -3177,7 +3279,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 14,
                     fontWeight: FontWeight.w500,
                     color: Color(0xFF1A1A1A),
                   ),
@@ -3186,7 +3288,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                 Text(
                   '$aRun ($aBall)',
                   style: const TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 13,
                     color: AppColors.secondary,
                   ),
                 ),
@@ -3203,7 +3305,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
             child: Text(
               '$totalRun ($totalBall)',
               style: const TextStyle(
-                fontSize: 12,
+                fontSize: 13,
                 fontWeight: FontWeight.w600,
                 color: Color(0xFF1A1A1A),
               ),
@@ -3219,7 +3321,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.right,
                   style: const TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 14,
                     fontWeight: FontWeight.w500,
                     color: Color(0xFF1A1A1A),
                   ),
@@ -3228,7 +3330,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                 Text(
                   '$bRun ($bBall)',
                   style: const TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 13,
                     color: AppColors.secondary,
                   ),
                 ),
@@ -4442,6 +4544,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     _liveRefreshTimer?.cancel();
     _commentaryRefreshTimer?.cancel();
     _scorecardRefreshTimer?.cancel();
+    _stopSpeech();
     super.dispose();
   }
 
@@ -4495,13 +4598,25 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
           ],
         ),
         actions: [
-          Builder(
-            builder: (buttonContext) => IconButton(
-              tooltip: 'Share match',
-              onPressed: _match == null ? null : () => _share(buttonContext),
-              icon: const Icon(Icons.share_outlined),
+          if (_isLive)
+            IconButton(
+              tooltip: _isMuted ? 'Unmute' : 'Mute',
+              onPressed: () {
+                setState(() => _isMuted = !_isMuted);
+                if (_isMuted) _stopSpeech();
+              },
+              icon: Icon(
+                _isMuted ? Icons.volume_off : Icons.volume_up,
+              ),
+            )
+          else
+            Builder(
+              builder: (buttonContext) => IconButton(
+                tooltip: 'Share match',
+                onPressed: _match == null ? null : () => _share(buttonContext),
+                icon: const Icon(Icons.share_outlined),
+              ),
             ),
-          ),
         ],
       ),
       body: _loading
@@ -4525,6 +4640,8 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                 length: tabCount,
                 initialIndex: initialIndex,
                 child: _SquadTabWatcher(
+                  liveTabIndex: _isLive ? 1 : null,
+                  onLiveTabChanged: _onLiveTabVisibilityChanged,
                   squadTabIndex: _squadTabIndex,
                   onSquadSelected: _loadSquads,
                   commentaryTabIndex: _commentaryTabIndex,
@@ -5077,6 +5194,8 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
 }
 
 class _SquadTabWatcher extends StatefulWidget {
+  final int? liveTabIndex;
+  final ValueChanged<bool>? onLiveTabChanged;
   final int squadTabIndex;
   final VoidCallback onSquadSelected;
   final int? commentaryTabIndex;
@@ -5086,6 +5205,8 @@ class _SquadTabWatcher extends StatefulWidget {
   final Widget child;
 
   const _SquadTabWatcher({
+    this.liveTabIndex,
+    this.onLiveTabChanged,
     required this.squadTabIndex,
     required this.onSquadSelected,
     this.commentaryTabIndex,
@@ -5116,7 +5237,8 @@ class _SquadTabWatcherState extends State<_SquadTabWatcher> {
   @override
   void didUpdateWidget(covariant _SquadTabWatcher oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.squadTabIndex != widget.squadTabIndex ||
+    if (oldWidget.liveTabIndex != widget.liveTabIndex ||
+        oldWidget.squadTabIndex != widget.squadTabIndex ||
         oldWidget.commentaryTabIndex != widget.commentaryTabIndex ||
         oldWidget.scorecardTabIndex != widget.scorecardTabIndex) {
       _handleTabChanged();
@@ -5125,6 +5247,8 @@ class _SquadTabWatcherState extends State<_SquadTabWatcher> {
 
   void _handleTabChanged() {
     final index = _controller?.index;
+    final onLiveTab = widget.liveTabIndex != null && index == widget.liveTabIndex;
+    widget.onLiveTabChanged?.call(onLiveTab);
     if (index == widget.squadTabIndex) {
       widget.onSquadSelected();
     }
@@ -5735,7 +5859,7 @@ class _ScorecardStatValue extends StatelessWidget {
       textAlign: TextAlign.right,
       maxLines: 1,
       style: TextStyle(
-        fontSize: 13,
+        fontSize: 14,
         fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
         color: const Color(0xFF1A1A1A),
       ),
