@@ -53,7 +53,6 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
   String? _selectedCommentaryInning;
   bool _loading = true;
   bool _fetching = false;
-  bool _didNotBatExpanded = false;
   bool _inning1Expanded = true;
   bool _inning2Expanded = false;
   final PageStorageBucket _tabStorageBucket = PageStorageBucket();
@@ -1181,51 +1180,32 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
               ),
             ),
 
-            // Did not bat Card
+            // Did not bat Card (always expanded)
             _livePanel(
               padding: EdgeInsets.zero,
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  InkWell(
-                    borderRadius: BorderRadius.circular(10),
-                    onTap: yetToBat.isEmpty
-                        ? null
-                        : () => setState(
-                            () => _didNotBatExpanded = !_didNotBatExpanded,
-                          ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                      child: Row(
-                        children: [
-                          const Expanded(
-                            child: Text(
-                              'Did not bat',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w500,
-                                color: Color(0xFF1F1F1F),
-                              ),
-                            ),
-                          ),
-                          Icon(
-                            _didNotBatExpanded
-                                ? Icons.keyboard_arrow_down
-                                : Icons.chevron_right,
-                            size: 22,
-                            color: const Color(0xFF666B73),
-                          ),
-                        ],
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      14,
+                      10,
+                      14,
+                      yetToBat.isEmpty ? 10 : 6,
+                    ),
+                    child: const Text(
+                      'Did not bat',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w500,
+                        color: Color(0xFF1F1F1F),
                       ),
                     ),
                   ),
-                  if (_didNotBatExpanded && yetToBat.isNotEmpty) ...[
+                  if (yetToBat.isNotEmpty) ...[
                     const Divider(height: 1, color: Color(0xFFEBECEE)),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                      padding: const EdgeInsets.fromLTRB(14, 8, 14, 11),
                       child: Text(
                         yetToBat.join(', '),
                         style: const TextStyle(
@@ -1257,12 +1237,6 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
               isTeamA: isTeamA,
               isSecondInning: isSecondInning,
             ),
-
-            if (_liveLoading)
-              const Padding(
-                padding: EdgeInsets.only(top: 4),
-                child: LinearProgressIndicator(color: AppColors.appPrimary),
-              ),
           ],
         ),
       ),
@@ -1739,10 +1713,10 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
           Container(
             decoration: BoxDecoration(
               border: Border.all(color: const Color(0xFFECEEF1), width: 1),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(10),
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(11),
+              borderRadius: BorderRadius.circular(9),
               child: Column(
                 children: [
                   Container(
@@ -2091,12 +2065,11 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                   child: Column(
                     children: [
                       Container(
-                        constraints: const BoxConstraints(minWidth: 46),
+                        constraints: const BoxConstraints(minWidth: 38),
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
+                          horizontal: 8,
                           vertical: 5,
                         ),
-                        alignment: Alignment.center,
                         decoration: BoxDecoration(
                           color: col.isCrr
                               ? const Color(0xFFFDECE8)
@@ -2105,6 +2078,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                         ),
                         child: Text(
                           col.rate,
+                          textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
