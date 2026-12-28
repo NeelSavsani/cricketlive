@@ -35,6 +35,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
   bool _liveError = false;
   Timer? _liveRefreshTimer;
   Timer? _commentaryRefreshTimer;
+  Timer? _scorecardRefreshTimer;
   String _venueImage = '';
   dynamic _squadData;
   dynamic _playingXiData;
@@ -51,6 +52,12 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
   bool _commentaryError = false;
   bool _commentaryRequested = false;
   String? _selectedCommentaryInning;
+  Map<String, dynamic>? _scorecardData;
+  bool _scorecardLoading = false;
+  bool _scorecardError = false;
+  bool _scorecardRequested = false;
+  final Set<String> _expandedScorecardInnings = {};
+  bool _scorecardInningInitialized = false;
   bool _loading = true;
   bool _fetching = false;
   bool _inning1Expanded = true;
@@ -2554,6 +2561,685 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
 
   int get _commentaryTabIndex => _isLive ? 3 : 2;
 
+  int get _scorecardTabIndex => _isLive ? 4 : 3;
+
+  void _startScorecardRefresh() {
+    _loadScorecard();
+    if (!_isLive || _scorecardRefreshTimer != null) return;
+    _scorecardRefreshTimer = Timer.periodic(
+      ApiService.autoRefreshInterval,
+      (_) => _loadScorecard(force: true),
+    );
+  }
+
+  Future<void> _loadScorecard({bool force = false}) async {
+    if (_scorecardLoading || (!force && _scorecardRequested)) return;
+    if (!mounted) return;
+    _scorecardLoading = true;
+    _scorecardRequested = true;
+    if (_scorecardData == null) {
+      setState(() {
+        _scorecardError = false;
+      });
+    }
+    try {
+      final data = await ApiService().fetchScorecard(widget.matchId);
+      if (!mounted) return;
+      final rawScorecard = data['scorecard'];
+      final keys = rawScorecard is Map
+          ? (rawScorecard.keys.map((e) => e.toString()).toList()..sort(
+              (a, b) => (int.tryParse(a) ?? 0).compareTo(int.tryParse(b) ?? 0),
+            ))
+          : const <String>[];
+      setState(() {
+        _scorecardData = data;
+        _scorecardError = false;
+        _scorecardLoading = false;
+        if (!_scorecardInningInitialized && keys.isNotEmpty) {
+          _expandedScorecardInnings.add(keys.last);
+          _scorecardInningInitialized = true;
+        }
+      });
+    } catch (error) {
+      if (!mounted) return;
+      _scorecardLoading = false;
+      if (_scorecardData == null) {
+        setState(() {
+          _scorecardError = true;
+        });
+      }
+      debugPrint('Unable to load scorecard: $error');
+    }
+  }
+
+  String _scorecardOrdinal(int inning) {
+    switch (inning) {
+      case 1:
+        return '1st';
+      case 2:
+        return '2nd';
+      case 3:
+        return '3rd';
+      case 4:
+        return '4th';
+      default:
+        return '${inning}th';
+    }
+  }
+
+  Widget _scorecardTab() {
+    final rawScorecard = _scorecardData?['scorecard'];
+    final scorecardMap = rawScorecard is Map
+        ? rawScorecard.map((k, v) => MapEntry(k.toString(), v))
+        : const <String, dynamic>{};
+    final inningKeys = scorecardMap.keys.toList()
+      ..sort((a, b) => (int.tryParse(a) ?? 0).compareTo(int.tryParse(b) ?? 0));
+
+    Widget body;
+    if (_scorecardLoading && _scorecardData == null) {
+      body = const Center(
+        child: CircularProgressIndicator(color: AppColors.appPrimary),
+      );
+    } else if (_scorecardError && _scorecardData == null) {
+      body = Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Unable to load scorecard.'),
+            TextButton(
+              onPressed: () => _loadScorecard(force: true),
+              child: const Text('Retry'),
+            ),
+          ],
+        ),
+      );
+    } else if (inningKeys.isEmpty) {
+      body = RefreshIndicator(
+        color: AppColors.appPrimary,
+        onRefresh: () => _loadScorecard(force: true),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: const [
+            SizedBox(height: 120),
+            Center(
+              child: Text(
+                'Score card is not available for this match.',
+                style: TextStyle(color: AppColors.secondary),
+              ),
+            ),
+          ],
+        ),
+      );
+    } else {
+      body = RefreshIndicator(
+        color: AppColors.appPrimary,
+        onRefresh: () => _loadScorecard(force: true),
+        child: ColoredBox(
+          color: const Color(0xFFF4F5F7),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(10, 10, 10, 20),
+            children: [
+              for (final key in inningKeys)
+                if (scorecardMap[key] is Map)
+                  _scorecardInningCard(
+                    key,
+                    Map<String, dynamic>.from(scorecardMap[key] as Map),
+                  ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return body;
+  }
+
+  Widget _scorecardInningCard(String inningKey, Map<String, dynamic> inning) {
+    final team = inning['team'] is Map
+        ? Map<String, dynamic>.from(inning['team'] as Map)
+        : const <String, dynamic>{};
+    final inningNum =
+        int.tryParse((team['inning'] ?? inningKey).toString()) ?? 1;
+    final shortName = (team['short_name'] ?? team['name'] ?? '')
+        .toString()
+        .trim();
+    final score = (team['score'] ?? '0').toString().trim();
+    final wicket = (team['wicket'] ?? '0').toString().trim();
+    final over = (team['over'] ?? '0').toString().trim();
+    final isDeclared =
+        (team['test_declare']?.toString().trim() ?? '0') == '1';
+    final extras = (team['extras'] ?? '')
+        .toString()
+        .trim()
+        .replaceAll('{', '(')
+        .replaceAll('}', ')');
+    final scoreSummary = '$score-$wicket${isDeclared ? 'd' : ''}';
+    final batsmen =
+        (inning['batsman'] as List?)?.whereType<Map>().toList() ?? const [];
+    final bowlers =
+        ((inning['bolwer'] ?? inning['bowler']) as List?)
+            ?.whereType<Map>()
+            .toList() ??
+        const [];
+    final fallWickets =
+        (inning['fallwicket'] as List?)?.whereType<Map>().toList() ?? const [];
+    final partnerships =
+        (inning['partnership'] as List?)?.whereType<Map>().toList() ?? const [];
+    final yetToBat = _yetToBatNames(inning['yet_to_bet'] ?? inning['yet_to_bat']);
+    final isExpanded = _expandedScorecardInnings.contains(inningKey);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: const Color(0xFFE5E7EB), width: 1),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(9),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InkWell(
+              onTap: () => setState(() {
+                if (isExpanded) {
+                  _expandedScorecardInnings.remove(inningKey);
+                } else {
+                  _expandedScorecardInnings.add(inningKey);
+                }
+              }),
+              child: Container(
+                color: const Color(0xFF46494E),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 13,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '$shortName ${_scorecardOrdinal(inningNum)} Inn.',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '$scoreSummary ($over)',
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w500,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Icon(
+                      isExpanded
+                          ? Icons.arrow_drop_up
+                          : Icons.arrow_drop_down,
+                      color: Colors.white,
+                      size: 24,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (isExpanded) ...[
+              // Batting Table Header
+              Container(
+                color: const Color(0xFFF6F7F9),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                child: const Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'BATTER',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: Color(0xFF22252A),
+                          letterSpacing: 0.2,
+                        ),
+                      ),
+                    ),
+                    _ScorecardStatHeader('R', width: 34),
+                    _ScorecardStatHeader('B', width: 34),
+                    _ScorecardStatHeader('4s', width: 28),
+                    _ScorecardStatHeader('6s', width: 28),
+                    _ScorecardStatHeader('SR', width: 48),
+                  ],
+                ),
+              ),
+              const Divider(height: 1, color: Color(0xFFECEEF1)),
+              for (var i = 0; i < batsmen.length; i++) ...[
+                if (i > 0)
+                  const Divider(
+                    height: 1,
+                    indent: 14,
+                    endIndent: 14,
+                    color: Color(0xFFF0F1F3),
+                  ),
+                _scorecardBatterRow(Map<String, dynamic>.from(batsmen[i])),
+              ],
+              if (extras.isNotEmpty) ...[
+                const Divider(height: 1, color: Color(0xFFECEEF1)),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Extras',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: Color(0xFF1A1A1A),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          extras,
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            color: Color(0xFF44484E),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              Container(
+                color: const Color(0xFFF6F7F9),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Total',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        color: Color(0xFF1A1A1A),
+                      ),
+                    ),
+                    Text(
+                      '$scoreSummary ($over Ov)',
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        color: Color(0xFF1A1A1A),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (yetToBat.isNotEmpty) ...[
+                const Divider(height: 1, color: Color(0xFFECEEF1)),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Did not bat',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF1A1A1A),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        yetToBat.join(', '),
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: Color(0xFF5F6368),
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              if (bowlers.isNotEmpty) ...[
+                const Divider(height: 1, color: Color(0xFFE5E7EB)),
+                Container(
+                  color: const Color(0xFFF6F7F9),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  child: const Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'BOWLER',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: Color(0xFF22252A),
+                            letterSpacing: 0.2,
+                          ),
+                        ),
+                      ),
+                      _ScorecardStatHeader('O', width: 36),
+                      _ScorecardStatHeader('M', width: 28),
+                      _ScorecardStatHeader('R', width: 32),
+                      _ScorecardStatHeader('W', width: 28),
+                      _ScorecardStatHeader('ER', width: 46),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1, color: Color(0xFFECEEF1)),
+                for (var i = 0; i < bowlers.length; i++) ...[
+                  if (i > 0)
+                    const Divider(
+                      height: 1,
+                      indent: 14,
+                      endIndent: 14,
+                      color: Color(0xFFF0F1F3),
+                    ),
+                  _scorecardBowlerRow(Map<String, dynamic>.from(bowlers[i])),
+                ],
+              ],
+              if (fallWickets.isNotEmpty) ...[
+                const Divider(height: 1, color: Color(0xFFE5E7EB)),
+                Container(
+                  color: const Color(0xFFF6F7F9),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  child: const Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'FALL OF WICKETS',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF22252A),
+                            letterSpacing: 0.2,
+                          ),
+                        ),
+                      ),
+                      _ScorecardStatHeader('SCORE', width: 56),
+                      _ScorecardStatHeader('OVER', width: 48),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1, color: Color(0xFFECEEF1)),
+                for (var i = 0; i < fallWickets.length; i++) ...[
+                  if (i > 0)
+                    const Divider(
+                      height: 1,
+                      indent: 14,
+                      endIndent: 14,
+                      color: Color(0xFFF0F1F3),
+                    ),
+                  _scorecardFallWicketRow(
+                    Map<String, dynamic>.from(fallWickets[i]),
+                  ),
+                ],
+              ],
+              if (partnerships.isNotEmpty) ...[
+                const Divider(height: 1, color: Color(0xFFE5E7EB)),
+                Container(
+                  color: const Color(0xFFF6F7F9),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  child: const Text(
+                    'PARTNERSHIPS',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF22252A),
+                      letterSpacing: 0.2,
+                    ),
+                  ),
+                ),
+                const Divider(height: 1, color: Color(0xFFECEEF1)),
+                for (var i = 0; i < partnerships.length; i++) ...[
+                  if (i > 0)
+                    const Divider(
+                      height: 1,
+                      indent: 14,
+                      endIndent: 14,
+                      color: Color(0xFFF0F1F3),
+                    ),
+                  _scorecardPartnershipRow(
+                    Map<String, dynamic>.from(partnerships[i]),
+                  ),
+                ],
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _scorecardBatterRow(Map<String, dynamic> batter) {
+    final name = (batter['name'] ?? '').toString().trim();
+    final run = (batter['run'] ?? '0').toString().trim();
+    final ball = (batter['ball'] ?? '0').toString().trim();
+    final fours = (batter['fours'] ?? '0').toString().trim();
+    final sixes = (batter['sixes'] ?? '0').toString().trim();
+    final sr = (batter['strike_rate'] ?? '0').toString().trim();
+    final outBy = (batter['out_by'] ?? '').toString().trim();
+    final isNotOut =
+        outBy.toLowerCase() == 'not out' || outBy.toLowerCase() == 'batting';
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: isNotOut ? FontWeight.w600 : FontWeight.w500,
+                    color: isNotOut
+                        ? AppColors.appPrimary
+                        : const Color(0xFF1A1A1A),
+                  ),
+                ),
+              ),
+              _ScorecardStatValue(run, width: 34, bold: true),
+              _ScorecardStatValue(ball, width: 34),
+              _ScorecardStatValue(fours, width: 28),
+              _ScorecardStatValue(sixes, width: 28),
+              _ScorecardStatValue(sr, width: 48),
+            ],
+          ),
+          if (outBy.isNotEmpty) ...[
+            const SizedBox(height: 3),
+            Text(
+              outBy,
+              style: TextStyle(
+                fontSize: 13,
+                color: isNotOut ? AppColors.appPrimary : AppColors.result,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _scorecardBowlerRow(Map<String, dynamic> bowler) {
+    final name = (bowler['name'] ?? '').toString().trim();
+    final over = (bowler['over'] ?? '0').toString().trim();
+    final maiden = (bowler['maiden'] ?? '0').toString().trim();
+    final run = (bowler['run'] ?? '0').toString().trim();
+    final wicket = (bowler['wicket'] ?? '0').toString().trim();
+    final econ = (bowler['economy'] ?? '0').toString().trim();
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w500,
+                color: Color(0xFF1A1A1A),
+              ),
+            ),
+          ),
+          _ScorecardStatValue(over, width: 36),
+          _ScorecardStatValue(maiden, width: 28),
+          _ScorecardStatValue(run, width: 32),
+          _ScorecardStatValue(wicket, width: 28, bold: true),
+          _ScorecardStatValue(econ, width: 46),
+        ],
+      ),
+    );
+  }
+
+  Widget _scorecardFallWicketRow(Map<String, dynamic> wicket) {
+    final player = (wicket['player'] ?? '').toString().trim();
+    final score = (wicket['score'] ?? '0').toString().trim();
+    final wkNum = (wicket['wicket'] ?? '0').toString().trim();
+    final over = (wicket['over'] ?? '0').toString().trim();
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              player,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: Color(0xFF1A1A1A),
+              ),
+            ),
+          ),
+          _ScorecardStatValue('$score-$wkNum', width: 56, bold: true),
+          _ScorecardStatValue(over, width: 48),
+        ],
+      ),
+    );
+  }
+
+  Widget _scorecardPartnershipRow(Map<String, dynamic> partnership) {
+    final aName = (partnership['player_a_name'] ?? '').toString().trim();
+    final aRun = (partnership['player_a_run'] ?? '0').toString().trim();
+    final aBall = (partnership['player_a_ball'] ?? '0').toString().trim();
+    final bName = (partnership['player_b_name'] ?? '').toString().trim();
+    final bRun = (partnership['player_b_run'] ?? '0').toString().trim();
+    final bBall = (partnership['player_b_ball'] ?? '0').toString().trim();
+    final totalRun = (partnership['run'] ?? '0').toString().trim();
+    final totalBall = (partnership['ball'] ?? '0').toString().trim();
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  aName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                    color: Color(0xFF1A1A1A),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$aRun ($aBall)',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.secondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            margin: const EdgeInsets.symmetric(horizontal: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF6F7F9),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              '$totalRun ($totalBall)',
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF1A1A1A),
+              ),
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  bName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                    color: Color(0xFF1A1A1A),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$bRun ($bBall)',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.secondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _startCommentaryRefresh() {
     _loadCommentary();
     if (!_isLive || _commentaryRefreshTimer != null) return;
@@ -3755,6 +4441,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
   void dispose() {
     _liveRefreshTimer?.cancel();
     _commentaryRefreshTimer?.cancel();
+    _scorecardRefreshTimer?.cancel();
     super.dispose();
   }
 
@@ -3842,6 +4529,8 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                   onSquadSelected: _loadSquads,
                   commentaryTabIndex: _commentaryTabIndex,
                   onCommentarySelected: _startCommentaryRefresh,
+                  scorecardTabIndex: _scorecardTabIndex,
+                  onScorecardSelected: _startScorecardRefresh,
                   child: Column(
                     children: [
                       if (!_isLive) _teamHeader(),
@@ -3883,8 +4572,8 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                             if (_isLive) _liveTab(),
                             _squadTab(),
                             _commentaryTab(),
+                            _scorecardTab(),
                             for (final name in [
-                              'Score card',
                               'Points table',
                               'Odds history',
                             ])
@@ -4392,6 +5081,8 @@ class _SquadTabWatcher extends StatefulWidget {
   final VoidCallback onSquadSelected;
   final int? commentaryTabIndex;
   final VoidCallback? onCommentarySelected;
+  final int? scorecardTabIndex;
+  final VoidCallback? onScorecardSelected;
   final Widget child;
 
   const _SquadTabWatcher({
@@ -4399,6 +5090,8 @@ class _SquadTabWatcher extends StatefulWidget {
     required this.onSquadSelected,
     this.commentaryTabIndex,
     this.onCommentarySelected,
+    this.scorecardTabIndex,
+    this.onScorecardSelected,
     required this.child,
   });
 
@@ -4424,7 +5117,8 @@ class _SquadTabWatcherState extends State<_SquadTabWatcher> {
   void didUpdateWidget(covariant _SquadTabWatcher oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.squadTabIndex != widget.squadTabIndex ||
-        oldWidget.commentaryTabIndex != widget.commentaryTabIndex) {
+        oldWidget.commentaryTabIndex != widget.commentaryTabIndex ||
+        oldWidget.scorecardTabIndex != widget.scorecardTabIndex) {
       _handleTabChanged();
     }
   }
@@ -4437,6 +5131,10 @@ class _SquadTabWatcherState extends State<_SquadTabWatcher> {
     if (widget.commentaryTabIndex != null &&
         index == widget.commentaryTabIndex) {
       widget.onCommentarySelected?.call();
+    }
+    if (widget.scorecardTabIndex != null &&
+        index == widget.scorecardTabIndex) {
+      widget.onScorecardSelected?.call();
     }
   }
 
@@ -4999,4 +5697,48 @@ class _CommentaryBowlerStats {
   String get oversText => '${legalBalls ~/ 6}.${legalBalls % 6}';
 
   String get figuresText => '$oversText-$maidens-$runs-$wickets';
+}
+
+class _ScorecardStatHeader extends StatelessWidget {
+  final String text;
+  final double width;
+
+  const _ScorecardStatHeader(this.text, {required this.width});
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    child: Text(
+      text,
+      textAlign: TextAlign.right,
+      style: const TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        color: Color(0xFF22252A),
+      ),
+    ),
+  );
+}
+
+class _ScorecardStatValue extends StatelessWidget {
+  final String text;
+  final double width;
+  final bool bold;
+
+  const _ScorecardStatValue(this.text, {required this.width, this.bold = false});
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    child: Text(
+      text,
+      textAlign: TextAlign.right,
+      maxLines: 1,
+      style: TextStyle(
+        fontSize: 13,
+        fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
+        color: const Color(0xFF1A1A1A),
+      ),
+    ),
+  );
 }
