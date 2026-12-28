@@ -34,6 +34,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
   bool _liveLoading = false;
   bool _liveError = false;
   Timer? _liveRefreshTimer;
+  Timer? _commentaryRefreshTimer;
   String _venueImage = '';
   dynamic _squadData;
   dynamic _playingXiData;
@@ -45,6 +46,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
   bool _squadError = false;
   bool _squadRequested = false;
   Map<String, dynamic>? _commentaryData;
+  Map<String, List<_CommentaryOver>> _commentaryOversCache = const {};
   bool _commentaryLoading = false;
   bool _commentaryError = false;
   bool _commentaryRequested = false;
@@ -67,7 +69,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     if (_liveRefreshTimer != null) return;
     _loadLiveMatch();
     _liveRefreshTimer = Timer.periodic(
-        const Duration(seconds: 2),
+      ApiService.autoRefreshInterval,
       (_) => _loadLiveMatch(),
     );
   }
@@ -2578,20 +2580,40 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
 
   int get _commentaryTabIndex => _isLive ? 3 : 2;
 
+  void _startCommentaryRefresh() {
+    _loadCommentary();
+    if (!_isLive || _commentaryRefreshTimer != null) return;
+    _commentaryRefreshTimer = Timer.periodic(
+      ApiService.autoRefreshInterval,
+      (_) => _loadCommentary(force: true),
+    );
+  }
+
   Future<void> _loadCommentary({bool force = false}) async {
     if (_commentaryLoading || (!force && _commentaryRequested)) return;
     if (!mounted) return;
-    setState(() {
-      _commentaryLoading = true;
-      _commentaryError = false;
-      _commentaryRequested = true;
-    });
+    _commentaryLoading = true;
+    _commentaryRequested = true;
+    if (_commentaryData == null) {
+      setState(() {
+        _commentaryError = false;
+      });
+    }
     try {
       final data = await ApiService().fetchCommentary(widget.matchId);
       if (!mounted) return;
       final sortedInnings = _sortedInningKeys(data);
+      final parsedCache = <String, List<_CommentaryOver>>{};
+      for (final key in sortedInnings) {
+        parsedCache[key] = _parseCommentaryOvers(
+          data[key],
+          teamShort: _inningTeamShort(key),
+        );
+      }
       setState(() {
         _commentaryData = data;
+        _commentaryOversCache = parsedCache;
+        _commentaryError = false;
         _commentaryLoading = false;
         if (sortedInnings.isNotEmpty) {
           if (_selectedCommentaryInning == null ||
@@ -2604,10 +2626,12 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
       });
     } catch (error) {
       if (!mounted) return;
-      setState(() {
-        _commentaryLoading = false;
-        _commentaryError = true;
-      });
+      _commentaryLoading = false;
+      if (_commentaryData == null) {
+        setState(() {
+          _commentaryError = true;
+        });
+      }
       debugPrint('Unable to load commentary: $error');
     }
   }
@@ -2640,9 +2664,32 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     }
   }
 
-  List<_CommentaryOver> _parseCommentaryOvers(dynamic rawInning) {
+  String _inningTeamShort(String inningKey) {
+    final inningNumber =
+        int.tryParse(RegExp(r'\d+').firstMatch(inningKey)?.group(0) ?? '') ?? 1;
+    final battingId = _liveText('batting_team');
+    final teamAId = _liveText('team_a_id');
+    final currentInning = int.tryParse(_liveText('current_inning', '1')) ?? 1;
+    final teamAShort = _liveText(
+      'team_a_short',
+      _text('team_a_short', 'TEAM A'),
+    );
+    final teamBShort = _liveText(
+      'team_b_short',
+      _text('team_b_short', 'TEAM B'),
+    );
+    final currentIsTeamA = battingId.isEmpty ? true : battingId == teamAId;
+    final sameTeamAsCurrent = (inningNumber % 2) == (currentInning % 2);
+    final isTeamA = sameTeamAsCurrent ? currentIsTeamA : !currentIsTeamA;
+    return isTeamA ? teamAShort : teamBShort;
+  }
+
+  List<_CommentaryOver> _parseCommentaryOvers(
+    dynamic rawInning, {
+    required String teamShort,
+  }) {
     if (rawInning is! Map) return const [];
-    final overs = <_CommentaryOver>[];
+    final parsedOvers = <_CommentaryOver>[];
     rawInning.forEach((key, value) {
       final overKey = key.toString();
       final overNumber =
@@ -2658,10 +2705,126 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
       }
       if (balls.isEmpty) return;
       balls.sort((a, b) => b.sortValue.compareTo(a.sortValue));
-      overs.add(_CommentaryOver(overNumber: overNumber, balls: balls));
+      parsedOvers.add(_CommentaryOver(overNumber: overNumber, balls: balls));
     });
-    overs.sort((a, b) => b.overNumber.compareTo(a.overNumber));
-    return overs;
+
+    // Compute running end-of-over score, active batters, and bowler figures
+    // chronologically so every over displays the summary box.
+    parsedOvers.sort((a, b) => a.overNumber.compareTo(b.overNumber));
+    var teamRuns = 0;
+    var teamWickets = 0;
+    final batters = <String, _CommentaryPlayerStats>{};
+    final bowlers = <String, _CommentaryBowlerStats>{};
+    final activeBatters = <String>[];
+    var lastBatter = '';
+    final withSummaries = <_CommentaryOver>[];
+
+    for (final over in parsedOvers) {
+      String? lastBowler;
+      var overBowlerRuns = 0;
+      var overLegalBalls = 0;
+
+      for (final ball in over.chronologicalBalls) {
+        final pair = _parseBowlerAndBatter(ball.title);
+        final bowlerName = pair.$1;
+        final batterName = pair.$2;
+        final ballRuns = ball.totalRuns;
+        final token = ball.runs.trim().toUpperCase();
+        final isWide = token.contains('WD');
+        final isByesOrLegByes = token == 'B' || token.contains('LB');
+        final bowlerRuns = isByesOrLegByes ? 0 : ballRuns;
+
+        teamRuns += ballRuns;
+        if (ball.isWicket) teamWickets++;
+
+        if (batterName.isNotEmpty) {
+          final stats = batters.putIfAbsent(
+            batterName,
+            () => _CommentaryPlayerStats(name: batterName),
+          );
+          if (!isWide) stats.balls++;
+          if (!isWide && !isByesOrLegByes && !ball.isWicket) {
+            stats.runs += ball.batterRuns;
+          }
+          if (!activeBatters.contains(batterName)) {
+            final outIndex = activeBatters.indexWhere(
+              (name) => batters[name]?.isOut ?? false,
+            );
+            if (outIndex != -1) {
+              activeBatters[outIndex] = batterName;
+            } else if (activeBatters.length < 2) {
+              activeBatters.add(batterName);
+            } else {
+              final replaceIndex = activeBatters[0] == lastBatter ? 1 : 0;
+              activeBatters[replaceIndex] = batterName;
+            }
+          }
+          if (ball.isWicket) {
+            stats.isOut = true;
+          }
+          lastBatter = batterName;
+        }
+
+        if (bowlerName.isNotEmpty) {
+          lastBowler = bowlerName;
+          final bowler = bowlers.putIfAbsent(
+            bowlerName,
+            () => _CommentaryBowlerStats(name: bowlerName),
+          );
+          if (ball.isLegal) {
+            bowler.legalBalls++;
+            overLegalBalls++;
+          }
+          bowler.runs += bowlerRuns;
+          overBowlerRuns += bowlerRuns;
+          if (ball.isWicket && !ball.title.toLowerCase().contains('run out')) {
+            bowler.wickets++;
+          }
+        }
+      }
+
+      if (lastBowler != null && overLegalBalls >= 6 && overBowlerRuns == 0) {
+        bowlers[lastBowler]!.maidens++;
+      }
+
+      final bowlerStats = lastBowler == null ? null : bowlers[lastBowler];
+      final summaryBatters = [
+        for (final name in activeBatters.take(2))
+          if (batters[name] != null)
+            _CommentaryBatterSummary(
+              name: name,
+              runs: batters[name]!.runs.toString(),
+              balls: batters[name]!.balls.toString(),
+            ),
+      ];
+
+      withSummaries.add(
+        _CommentaryOver(
+          overNumber: over.overNumber,
+          balls: over.balls,
+          summary: _CommentaryOverSummary(
+            score: '$teamRuns/$teamWickets',
+            teamShort: teamShort,
+            batters: summaryBatters,
+            bowlerName: bowlerStats?.name ?? '',
+            bowlerFigures: bowlerStats?.figuresText ?? '',
+          ),
+        ),
+      );
+    }
+
+    return withSummaries.reversed.toList();
+  }
+
+  (String, String) _parseBowlerAndBatter(String title) {
+    final toIndex = title.indexOf(' to ');
+    if (toIndex <= 0) return ('', '');
+    final bowler = title.substring(0, toIndex).trim();
+    final rest = title.substring(toIndex + 4);
+    final commaIndex = rest.indexOf(',');
+    final batter = (commaIndex == -1 ? rest : rest.substring(0, commaIndex))
+        .trim();
+    return (bowler, batter);
   }
 
   Widget _commentaryTab() {
@@ -2674,7 +2837,11 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
         : (inningKeys.isNotEmpty ? inningKeys.last : '');
     final overs = activeInning.isEmpty
         ? const <_CommentaryOver>[]
-        : _parseCommentaryOvers(data[activeInning]);
+        : (_commentaryOversCache[activeInning] ??
+              _parseCommentaryOvers(
+                data[activeInning],
+                teamShort: _inningTeamShort(activeInning),
+              ));
     final latestInningKey = inningKeys.isNotEmpty ? inningKeys.last : '';
     final isViewingLatestInning =
         activeInning.isNotEmpty && activeInning == latestInningKey;
@@ -2725,15 +2892,15 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
             itemCount: overs.length,
             itemBuilder: (context, index) {
               final over = overs[index];
-              final showLiveSummary =
+              final useLiveSummary =
                   isViewingLatestInning &&
                   index == 0 &&
                   _liveData != null &&
                   _liveData!.isNotEmpty;
-              return _commentaryOverCard(
-                over,
-                showLiveSummary: showLiveSummary,
-              );
+              final summary = useLiveSummary
+                  ? (_buildLiveCommentarySummary() ?? over.summary)
+                  : over.summary;
+              return _commentaryOverCard(over, summary: summary);
             },
           ),
         ),
@@ -2806,7 +2973,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
 
   Widget _commentaryOverCard(
     _CommentaryOver over, {
-    required bool showLiveSummary,
+    _CommentaryOverSummary? summary,
   }) {
     final headerText = over.isComplete
         ? 'END OF OVER : ${over.overNumber}'
@@ -2870,7 +3037,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
               ],
             ),
           ),
-          if (showLiveSummary) _commentaryLiveSummaryBox(),
+          if (summary != null) _commentarySummaryBox(summary),
           const Divider(height: 1, thickness: 1, color: Color(0xFFECEEF1)),
           for (var i = 0; i < over.balls.length; i++) ...[
             if (i > 0 &&
@@ -2890,7 +3057,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     );
   }
 
-  Widget _commentaryLiveSummaryBox() {
+  _CommentaryOverSummary? _buildLiveCommentarySummary() {
     final data = _liveData ?? const <String, dynamic>{};
     final battingId = _liveText('batting_team');
     final teamAId = _liveText('team_a_id');
@@ -2906,7 +3073,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
       data['bolwer'] ?? data['bowler'] ?? data['last_bolwer'],
     );
     if (displayScore.isEmpty && batsmen.isEmpty && bowler.isEmpty) {
-      return const SizedBox.shrink();
+      return null;
     }
 
     String playerValue(Map p, List<String> keys, [String fallback = '0']) {
@@ -2917,15 +3084,29 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
       return fallback;
     }
 
+    return _CommentaryOverSummary(
+      score: displayScore.isEmpty ? '–' : displayScore,
+      teamShort: teamShort,
+      batters: [
+        for (final batsman in batsmen.take(2))
+          _CommentaryBatterSummary(
+            name: playerValue(batsman, ['name', 'player_name'], ''),
+            runs: playerValue(batsman, ['run', 'runs']),
+            balls: playerValue(batsman, ['ball', 'balls']),
+          ),
+      ],
+      bowlerName: playerValue(bowler, ['name', 'player_name'], ''),
+      bowlerFigures: bowler.isEmpty
+          ? ''
+          : '${playerValue(bowler, ['over', 'overs'])}-${playerValue(bowler, ['maiden', 'maidens'])}-${playerValue(bowler, ['run', 'runs'])}-${playerValue(bowler, ['wicket', 'wickets'])}',
+    );
+  }
+
+  Widget _commentarySummaryBox(_CommentaryOverSummary summary) {
     String bowlerShortName(String full) {
       final parts = full.trim().split(RegExp(r'\s+'));
       return parts.isEmpty ? full : parts.last;
     }
-
-    final bowlerName = playerValue(bowler, ['name', 'player_name'], '');
-    final bowlerFigures = bowler.isEmpty
-        ? ''
-        : '${playerValue(bowler, ['over', 'overs'])}-${playerValue(bowler, ['maiden', 'maidens'])}-${playerValue(bowler, ['run', 'runs'])}-${playerValue(bowler, ['wicket', 'wickets'])}';
 
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
@@ -2948,7 +3129,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
-                    displayScore.isEmpty ? '–' : displayScore,
+                    summary.score.isEmpty ? '–' : summary.score,
                     style: const TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
@@ -2957,7 +3138,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    teamShort,
+                    summary.teamShort,
                     style: const TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w500,
@@ -2970,14 +3151,14 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
             const SizedBox(width: 6),
             for (var i = 0; i < 2; i++)
               Expanded(
-                child: i < batsmen.length
+                child: i < summary.batters.length
                     ? Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 3),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Text(
-                              '${playerValue(batsmen[i], ['run', 'runs'])} (${playerValue(batsmen[i], ['ball', 'balls'])})',
+                              '${summary.batters[i].runs} (${summary.batters[i].balls})',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -2988,11 +3169,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                             ),
                             const SizedBox(height: 3),
                             Text(
-                              playerValue(
-                                batsmen[i],
-                                ['name', 'player_name'],
-                                '',
-                              ),
+                              summary.batters[i].name,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               textAlign: TextAlign.center,
@@ -3007,7 +3184,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                       )
                     : const SizedBox.shrink(),
               ),
-            if (bowlerFigures.isNotEmpty) ...[
+            if (summary.bowlerFigures.isNotEmpty) ...[
               const VerticalDivider(
                 width: 12,
                 thickness: 1,
@@ -3024,7 +3201,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                       FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Text(
-                          bowlerFigures,
+                          summary.bowlerFigures,
                           maxLines: 1,
                           style: const TextStyle(
                             fontSize: 12.5,
@@ -3035,7 +3212,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        bowlerShortName(bowlerName),
+                        bowlerShortName(summary.bowlerName),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,
@@ -3603,6 +3780,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
   @override
   void dispose() {
     _liveRefreshTimer?.cancel();
+    _commentaryRefreshTimer?.cancel();
     super.dispose();
   }
 
@@ -3689,7 +3867,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                   squadTabIndex: _squadTabIndex,
                   onSquadSelected: _loadSquads,
                   commentaryTabIndex: _commentaryTabIndex,
-                  onCommentarySelected: _loadCommentary,
+                  onCommentarySelected: _startCommentaryRefresh,
                   child: Column(
                     children: [
                       if (!_isLive) _teamHeader(),
@@ -3710,7 +3888,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                           unselectedLabelColor: AppColors.secondary,
                           indicatorColor: AppColors.appPrimary,
                           labelStyle: const TextStyle(
-                            fontSize: 12,
+                            fontSize: 14,
                             fontWeight: FontWeight.w600,
                           ),
                           tabs: [
@@ -4713,6 +4891,19 @@ class _CommentaryBall {
     return commentaryId.toDouble();
   }
 
+  int get batterRuns {
+    final token = runs.trim().toUpperCase();
+    final direct = int.tryParse(token);
+    if (direct != null) return isWicket ? 0 : direct;
+    if (token.contains('NB')) {
+      final digitsMatch = RegExp(r'\d+').firstMatch(token);
+      return digitsMatch == null
+          ? 0
+          : (int.tryParse(digitsMatch.group(0)!) ?? 0);
+    }
+    return 0;
+  }
+
   int get totalRuns {
     final token = runs.trim().toUpperCase();
     final direct = int.tryParse(token);
@@ -4742,6 +4933,11 @@ class _CommentaryBall {
       final descUpper = description.toUpperCase();
       if (descUpper.startsWith('FOUR')) return 4;
       if (descUpper.startsWith('SIX')) return 6;
+      final descNum = RegExp(
+        r'^(\d+)\s+runs?\b',
+        caseSensitive: false,
+      ).firstMatch(description);
+      if (descNum != null) return int.tryParse(descNum.group(1)!) ?? 0;
       return 0;
     }
     if (token == 'B' || token.endsWith('B')) {
@@ -4751,6 +4947,11 @@ class _CommentaryBall {
       final descUpper = description.toUpperCase();
       if (descUpper.startsWith('FOUR')) return 4;
       if (descUpper.startsWith('SIX')) return 6;
+      final descNum = RegExp(
+        r'^(\d+)\s+runs?\b',
+        caseSensitive: false,
+      ).firstMatch(description);
+      if (descNum != null) return int.tryParse(descNum.group(1)!) ?? 0;
       return 0;
     }
     return digits;
@@ -4760,10 +4961,12 @@ class _CommentaryBall {
 class _CommentaryOver {
   final int overNumber;
   final List<_CommentaryBall> balls;
+  final _CommentaryOverSummary? summary;
 
   const _CommentaryOver({
     required this.overNumber,
     required this.balls,
+    this.summary,
   });
 
   List<_CommentaryBall> get chronologicalBalls => balls.reversed.toList();
@@ -4771,4 +4974,55 @@ class _CommentaryOver {
   int get totalRuns => balls.fold<int>(0, (sum, ball) => sum + ball.totalRuns);
 
   bool get isComplete => balls.where((ball) => ball.isLegal).length >= 6;
+}
+
+class _CommentaryBatterSummary {
+  final String name;
+  final String runs;
+  final String balls;
+
+  const _CommentaryBatterSummary({
+    required this.name,
+    required this.runs,
+    required this.balls,
+  });
+}
+
+class _CommentaryOverSummary {
+  final String score;
+  final String teamShort;
+  final List<_CommentaryBatterSummary> batters;
+  final String bowlerName;
+  final String bowlerFigures;
+
+  const _CommentaryOverSummary({
+    required this.score,
+    required this.teamShort,
+    required this.batters,
+    required this.bowlerName,
+    required this.bowlerFigures,
+  });
+}
+
+class _CommentaryPlayerStats {
+  final String name;
+  int runs = 0;
+  int balls = 0;
+  bool isOut = false;
+
+  _CommentaryPlayerStats({required this.name});
+}
+
+class _CommentaryBowlerStats {
+  final String name;
+  int legalBalls = 0;
+  int maidens = 0;
+  int runs = 0;
+  int wickets = 0;
+
+  _CommentaryBowlerStats({required this.name});
+
+  String get oversText => '${legalBalls ~/ 6}.${legalBalls % 6}';
+
+  String get figuresText => '$oversText-$maidens-$runs-$wickets';
 }

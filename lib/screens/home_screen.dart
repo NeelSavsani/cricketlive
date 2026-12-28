@@ -46,11 +46,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _loadInitialData();
     _newsTimer = Timer.periodic(
-      const Duration(seconds: 2),
+      ApiService.autoRefreshInterval,
       (_) => refreshNews(),
     );
     _refreshTimer = Timer.periodic(
-      const Duration(seconds: 2),
+      ApiService.autoRefreshInterval,
       (_) => refreshMatches(),
     );
   }

@@ -27,7 +27,10 @@ class _ViewAllUpdatesScreenState extends State<ViewAllUpdatesScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _refreshNews();
-    _timer = Timer.periodic(const Duration(seconds: 60), (_) => _refreshNews());
+    _timer = Timer.periodic(
+      ApiService.autoRefreshInterval,
+      (_) => _refreshNews(),
+    );
   }
 
   Future<void> _refreshNews() async {

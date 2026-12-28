@@ -6,6 +6,7 @@ import 'cricket_api.dart';
 class ApiService {
   static const _apiKey = '04558782c05f9f1f1d20155200efd473';
   static const _host = 'api.latiyalinfotech.com';
+  static const Duration autoRefreshInterval = Duration(milliseconds: 850);
 
   // Reuse the client across refreshes and screens.
   static final CricketApi _defaultClient = CricketApi(
