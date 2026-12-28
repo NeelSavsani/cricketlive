@@ -9,6 +9,7 @@ import '../services/api_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../widgets/app_header.dart';
 import '../widgets/bottom_menu.dart';
 import '../widgets/exit_confirmation_dialog.dart';
 import '../widgets/news_card.dart';
@@ -16,7 +17,7 @@ import 'match_info_screen.dart';
 import 'matches_screen.dart';
 import 'view_all_updates_screen.dart';
 
-const double _carouselPageInset = 0;
+const double _carouselPageGap = AppSpacing.cardGap;
 const double _matchListTopPadding = AppSpacing.listTop;
 // Last card already includes AppSpacing.cardGap (12px) bottom margin.
 const double _matchListBottomPadding = 0;
@@ -209,78 +210,59 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           if (!didPop) _confirmExit();
         },
         child: Scaffold(
-          appBar: AppBar(
-            backgroundColor: Colors.white,
-            surfaceTintColor: Colors.white,
-            elevation: 0,
-            toolbarHeight: AppSpacing.huge,
-            titleSpacing: AppSpacing.screenHorizontal,
-            title: Text(
-              _selectedDestination == 0 || _selectedDestination == 1
-                  ? 'CRICKET LIVE'
-                  : BottomMenu.labels[_selectedDestination],
-              style: AppTypography.screenTitle.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
-            ),
+          appBar: AppHeader(
+            title: _selectedDestination == 0 || _selectedDestination == 1
+                ? 'CRICKET LIVE'
+                : BottomMenu.labels[_selectedDestination],
           ),
           bottomNavigationBar: BottomMenu(
             currentIndex: _selectedDestination,
             onTap: (index) => setState(() => _selectedDestination = index),
           ),
-          body: Padding(
-            padding: EdgeInsets.symmetric(horizontal: AppSpacing.screenEdges),
-            child: _selectedDestination == 1
-                ? MatchesTabView(
-                    liveMatches: _allLiveMatchList,
-                    allMatches: _matchesData?['data'] is List
-                        ? _matchesData!['data'] as List
-                        : const [],
-                    isLoading: _initialLoading,
-                    hasError: _liveMatchesError && _matchesError,
-                    onRefresh: () async {
-                      await Future.wait([
-                        refreshLiveMatches(),
-                        refreshMatches(),
-                      ]);
-                    },
-                  )
-                : _selectedDestination != 0
-                ? Center(child: Text(BottomMenu.labels[_selectedDestination]))
-                : _initialLoading
-                ? const Center(
-                    child: CircularProgressIndicator(
-                      color: AppColors.appPrimary,
-                    ),
-                  )
-                : Column(
-                    children: [
-                      Container(
-                        color: Colors.white,
-                        height: AppSpacing.huge,
-                        alignment: Alignment.centerLeft,
-                        child: TabBar(
-                          isScrollable: true,
-                          tabAlignment: TabAlignment.start,
-                          labelColor: AppColors.appPrimary,
-                          unselectedLabelColor: AppColors.secondary,
-                          labelStyle: AppTypography.tabLabel,
-                          unselectedLabelStyle:
-                              AppTypography.tabLabelUnselected,
-                          indicatorColor: AppColors.appPrimary,
-                          indicatorWeight: 4,
-                          indicatorSize: TabBarIndicatorSize.label,
-                          dividerColor: Colors.transparent,
-                          tabs: [
-                            const Tab(text: 'FEATURED'),
-                            Tab(text: 'LIVE(${_liveMatches.length})'),
-                          ],
-                        ),
-                      ),
-                      Expanded(child: _buildMatchTabs()),
-                    ],
+          body: _selectedDestination == 1
+              ? MatchesTabView(
+                  liveMatches: _allLiveMatchList,
+                  allMatches: _matchesData?['data'] is List
+                      ? _matchesData!['data'] as List
+                      : const [],
+                  isLoading: _initialLoading,
+                  hasError: _liveMatchesError && _matchesError,
+                  onRefresh: () async {
+                    await Future.wait([
+                      refreshLiveMatches(),
+                      refreshMatches(),
+                    ]);
+                  },
+                )
+              : _selectedDestination != 0
+              ? Padding(
+                  padding: AppSpacing.screenPadding,
+                  child: Center(
+                    child: Text(BottomMenu.labels[_selectedDestination]),
                   ),
-          ),
+                )
+              : _initialLoading
+              ? const Center(
+                  child: CircularProgressIndicator(
+                    color: AppColors.appPrimary,
+                  ),
+                )
+              : Column(
+                  children: [
+                    AppTabHeader(
+                      tabs: [
+                        const Tab(text: 'FEATURED'),
+                        Tab(text: 'LIVE(${_liveMatches.length})'),
+                      ],
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: AppSpacing.screenPadding,
+                        child: _buildMatchTabs(),
+                      ),
+                    ),
+                  ],
+                ),
         ),
       ),
     );
@@ -372,9 +354,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             if (showNews) ...[
               const SizedBox(height: AppSpacing.sectionGap),
               Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: _carouselPageInset,
-                ),
+                padding: EdgeInsets.zero,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -454,13 +434,28 @@ class MatchCarousel extends StatefulWidget {
 }
 
 class _MatchCarouselState extends State<MatchCarousel> {
-  late PageController _pageController;
+  final ScrollController _scrollController = ScrollController();
+  double _cardWidth = 0;
   int currentIndex = 0;
 
   @override
   void initState() {
     super.initState();
-    _pageController = PageController(initialPage: 0, viewportFraction: 1.0);
+    _scrollController.addListener(_syncIndicator);
+  }
+
+  void _syncIndicator() {
+    if (!_scrollController.hasClients || _cardWidth <= 0) return;
+    final total = widget.matches.length;
+    if (total <= 1) return;
+    final stride = _cardWidth + _carouselPageGap;
+    final nextIndex = (_scrollController.offset / stride).round().clamp(
+      0,
+      total - 1,
+    );
+    if (nextIndex != currentIndex && mounted) {
+      setState(() => currentIndex = nextIndex);
+    }
   }
 
   @override
@@ -471,8 +466,14 @@ class _MatchCarouselState extends State<MatchCarousel> {
     } else if (currentIndex >= widget.matches.length) {
       currentIndex = widget.matches.length - 1;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _pageController.hasClients) {
-          _pageController.jumpToPage(currentIndex);
+        if (mounted && _scrollController.hasClients && _cardWidth > 0) {
+          final targetOffset = currentIndex * (_cardWidth + _carouselPageGap);
+          _scrollController.jumpTo(
+            targetOffset.clamp(
+              0.0,
+              _scrollController.position.maxScrollExtent,
+            ),
+          );
         }
       });
     }
@@ -480,7 +481,8 @@ class _MatchCarouselState extends State<MatchCarousel> {
 
   @override
   void dispose() {
-    _pageController.dispose();
+    _scrollController.removeListener(_syncIndicator);
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -492,30 +494,32 @@ class _MatchCarouselState extends State<MatchCarousel> {
       children: [
         SizedBox(
           height: widget.useLiveCardLayout ? 180 : 209,
-          child: PageView.builder(
-            controller: _pageController,
-            itemCount: total,
-            clipBehavior: Clip.hardEdge,
-            physics: total <= 1
-                ? const NeverScrollableScrollPhysics()
-                : const PageScrollPhysics(),
-            pageSnapping: true,
-            onPageChanged: (index) {
-              setState(() {
-                currentIndex = index;
-              });
-            },
-            itemBuilder: (context, index) {
-              final match = Map<String, dynamic>.from(widget.matches[index]);
-
-              return Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: _carouselPageInset,
-                ),
-                child: MatchCard(
-                  match: match,
-                  useLiveCardLayout: widget.useLiveCardLayout,
-                ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              _cardWidth = constraints.maxWidth;
+              final stride = _cardWidth + _carouselPageGap;
+              return ListView.separated(
+                controller: _scrollController,
+                scrollDirection: Axis.horizontal,
+                itemCount: total,
+                clipBehavior: Clip.hardEdge,
+                physics: total <= 1
+                    ? const NeverScrollableScrollPhysics()
+                    : _CardSnapScrollPhysics(itemExtent: stride),
+                separatorBuilder: (context, index) =>
+                    const SizedBox(width: _carouselPageGap),
+                itemBuilder: (context, index) {
+                  final match = Map<String, dynamic>.from(
+                    widget.matches[index],
+                  );
+                  return SizedBox(
+                    width: _cardWidth,
+                    child: MatchCard(
+                      match: match,
+                      useLiveCardLayout: widget.useLiveCardLayout,
+                    ),
+                  );
+                },
               );
             },
           ),
@@ -528,6 +532,66 @@ class _MatchCarouselState extends State<MatchCarousel> {
       ],
     );
   }
+}
+
+class _CardSnapScrollPhysics extends ScrollPhysics {
+  final double itemExtent;
+
+  const _CardSnapScrollPhysics({required this.itemExtent, super.parent});
+
+  @override
+  _CardSnapScrollPhysics applyTo(ScrollPhysics? ancestor) {
+    return _CardSnapScrollPhysics(
+      itemExtent: itemExtent,
+      parent: buildParent(ancestor),
+    );
+  }
+
+  double _getPage(ScrollMetrics position) => position.pixels / itemExtent;
+
+  double _getPixels(double page) => page * itemExtent;
+
+  double _getTargetPixels(
+    ScrollMetrics position,
+    Tolerance tolerance,
+    double velocity,
+  ) {
+    var page = _getPage(position);
+    if (velocity < -tolerance.velocity) {
+      page -= 0.5;
+    } else if (velocity > tolerance.velocity) {
+      page += 0.5;
+    }
+    return _getPixels(
+      page.roundToDouble(),
+    ).clamp(position.minScrollExtent, position.maxScrollExtent);
+  }
+
+  @override
+  Simulation? createBallisticSimulation(
+    ScrollMetrics position,
+    double velocity,
+  ) {
+    if ((velocity <= 0.0 && position.pixels <= position.minScrollExtent) ||
+        (velocity >= 0.0 && position.pixels >= position.maxScrollExtent)) {
+      return super.createBallisticSimulation(position, velocity);
+    }
+    final tolerance = toleranceFor(position);
+    final target = _getTargetPixels(position, tolerance, velocity);
+    if (target != position.pixels) {
+      return ScrollSpringSimulation(
+        spring,
+        position.pixels,
+        target,
+        velocity,
+        tolerance: tolerance,
+      );
+    }
+    return null;
+  }
+
+  @override
+  bool get allowImplicitScrolling => false;
 }
 
 class _CarouselDotIndicator extends StatelessWidget {

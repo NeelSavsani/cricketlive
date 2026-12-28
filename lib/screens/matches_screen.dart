@@ -6,6 +6,7 @@ import '../services/api_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../widgets/app_header.dart';
 import 'home_screen.dart';
 import 'match_info_screen.dart';
 
@@ -188,28 +189,13 @@ class _MatchesTabViewState extends State<MatchesTabView> {
       length: 4,
       child: Column(
         children: [
-          Container(
-            color: Colors.white,
-            height: AppSpacing.huge,
-            alignment: Alignment.centerLeft,
-            child: TabBar(
-              isScrollable: true,
-              tabAlignment: TabAlignment.start,
-              labelColor: AppColors.primary,
-              unselectedLabelColor: AppColors.secondary,
-              labelStyle: AppTypography.tabLabel,
-              unselectedLabelStyle: AppTypography.tabLabelUnselected,
-              indicatorColor: AppColors.primary,
-              indicatorWeight: 2.5,
-              indicatorSize: TabBarIndicatorSize.tab,
-              dividerColor: AppColors.border.withValues(alpha: 0.5),
-              tabs: [
-                Tab(text: 'LIVE(${activeLive.length})'),
-                const Tab(text: 'UPCOMING'),
-                const Tab(text: 'FINISHED'),
-                const Tab(text: 'SERIES'),
-              ],
-            ),
+          AppTabHeader(
+            tabs: [
+              Tab(text: 'LIVE(${activeLive.length})'),
+              const Tab(text: 'UPCOMING'),
+              const Tab(text: 'FINISHED'),
+              const Tab(text: 'SERIES'),
+            ],
           ),
           Expanded(
             child: TabBarView(
@@ -264,7 +250,10 @@ class _MatchesTabViewState extends State<MatchesTabView> {
       children: [
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.screenEdges,
+            vertical: AppSpacing.sm,
+          ),
           child: Row(
             children: [
               for (final category in _matchCategories)
@@ -345,9 +334,9 @@ class _MatchesTabViewState extends State<MatchesTabView> {
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(
-          0,
+          AppSpacing.screenEdges,
           AppSpacing.listTop,
-          0,
+          AppSpacing.screenEdges,
           AppSpacing.listBottom,
         ),
         itemCount: matches.length,
@@ -393,7 +382,12 @@ class _MatchesTabViewState extends State<MatchesTabView> {
       onRefresh: onRefresh,
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(0, topPadding, 0, AppSpacing.listBottom),
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.screenEdges,
+          topPadding,
+          AppSpacing.screenEdges,
+          AppSpacing.listBottom,
+        ),
         itemCount: matches.length,
         itemBuilder: (context, index) {
           final item = matches[index];
@@ -430,9 +424,9 @@ class _MatchesTabViewState extends State<MatchesTabView> {
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(
-          0,
+          AppSpacing.screenEdges,
           AppSpacing.listTop,
-          0,
+          AppSpacing.screenEdges,
           AppSpacing.listBottom,
         ),
         itemCount: groups.length,
