@@ -10,6 +10,15 @@ abstract class CricketApi {
   @GET('homeList/{key}')
   Future<dynamic> fetchMatches(@Path('key') String key);
 
+  @GET('liveMatchList/{key}')
+  Future<dynamic> fetchLiveMatches(@Path('key') String key);
+
+  @GET('upcomingMatches/{key}')
+  Future<dynamic> fetchUpcomingMatches(@Path('key') String key);
+
+  @GET('recentMatches/{key}')
+  Future<dynamic> fetchRecentMatches(@Path('key') String key);
+
   @GET('news/{key}')
   Future<dynamic> fetchNews(
     @Path('key') String key,

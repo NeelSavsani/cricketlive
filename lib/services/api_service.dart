@@ -49,6 +49,15 @@ class ApiService {
   Future<Map<String, dynamic>> fetchMatches() async =>
       _jsonObject(await _client.fetchMatches(_apiKey));
 
+  Future<Map<String, dynamic>> fetchLiveMatches() async =>
+      _jsonObject(await _client.fetchLiveMatches(_apiKey));
+
+  Future<Map<String, dynamic>> fetchUpcomingMatches() async =>
+      _jsonObject(await _client.fetchUpcomingMatches(_apiKey));
+
+  Future<Map<String, dynamic>> fetchRecentMatches() async =>
+      _jsonObject(await _client.fetchRecentMatches(_apiKey));
+
   Future<Map<String, dynamic>> fetchMatchInfo(String matchId) async {
     final body = _jsonObject(
       await _client.fetchMatchInfo(_apiKey, _host, matchId),

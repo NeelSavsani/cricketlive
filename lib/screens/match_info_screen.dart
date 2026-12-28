@@ -673,6 +673,33 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
       'max_rate',
       _liveText('max_prob', _liveText('max_rate_1')),
     );
+    final matchType = _liveText('match_type', _text('match_type')).toLowerCase();
+    final isTestMatch =
+        matchType.contains('test') ||
+        _text('matchs').toLowerCase().contains('test');
+    final scoreParts = score
+        .split('&')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final overParts = over
+        .split('&')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final hasTestMultiInning = isTestMatch && scoreParts.length > 1;
+    final primaryScoreText = hasTestMultiInning
+        ? '$battingShort ${scoreParts.last}${overParts.isEmpty ? '' : ' (${overParts.last})'}'
+        : (score.isEmpty && over.isEmpty
+              ? battingShort
+              : '$battingShort $score${over.isEmpty ? '' : ' ($over)'}');
+    final previousInningsText = hasTestMultiInning
+        ? [
+            for (var i = scoreParts.length - 2; i >= 0; i--)
+              '${scoreParts[i]}${i < overParts.length ? ' (${overParts[i]})' : ''}',
+          ].join(' & ')
+        : '';
+
     final currentInning = int.tryParse(_liveText('current_inning', '1')) ?? 1;
     final isSecondInning = currentInning == 2;
     final opponentShort = _liveText(
@@ -694,7 +721,9 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
       return int.tryParse(token);
     }
 
-    final currentRunsInt = parseLeadingInt(score);
+    final currentRunsInt = parseLeadingInt(
+      hasTestMultiInning ? scoreParts.last : score,
+    );
     final opponentRunsInt = parseLeadingInt(opponentScore);
     final rawTarget = _liveText('target', _liveText('target_score'));
     final targetInt =
@@ -897,18 +926,39 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Flexible(
-                            child: Text(
-                              score.isEmpty && over.isEmpty
-                                  ? battingShort
-                                  : '$battingShort $score${over.isEmpty ? '' : ' ($over)'}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.primary,
-                              ),
-                            ),
+                            child: hasTestMultiInning
+                                ? Text.rich(
+                                    TextSpan(
+                                      text: primaryScoreText,
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.primary,
+                                      ),
+                                      children: [
+                                        TextSpan(
+                                          text: ' & $previousInningsText',
+                                          style: const TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w500,
+                                            color: AppColors.secondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  )
+                                : Text(
+                                    primaryScoreText,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
                           ),
                           if (isSecondInning && opponentScore.isNotEmpty) ...[
                             const SizedBox(width: 8),
@@ -5231,7 +5281,10 @@ class _SquadTabWatcherState extends State<_SquadTabWatcher> {
     _controller?.removeListener(_handleTabChanged);
     _controller = controller;
     controller.addListener(_handleTabChanged);
-    _handleTabChanged();
+    // Defer initial tab callback until after build so lazy loaders can call setState safely.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _handleTabChanged();
+    });
   }
 
   @override
@@ -5241,7 +5294,9 @@ class _SquadTabWatcherState extends State<_SquadTabWatcher> {
         oldWidget.squadTabIndex != widget.squadTabIndex ||
         oldWidget.commentaryTabIndex != widget.commentaryTabIndex ||
         oldWidget.scorecardTabIndex != widget.scorecardTabIndex) {
-      _handleTabChanged();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _handleTabChanged();
+      });
     }
   }
 

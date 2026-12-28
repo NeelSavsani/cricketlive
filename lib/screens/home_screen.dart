@@ -12,6 +12,7 @@ import '../widgets/bottom_menu.dart';
 import '../widgets/exit_confirmation_dialog.dart';
 import '../widgets/news_card.dart';
 import 'match_info_screen.dart';
+import 'matches_screen.dart';
 import 'view_all_updates_screen.dart';
 
 const double _carouselPageInset = 0;
@@ -30,9 +31,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _selectedDestination = 0;
   Map<String, dynamic>? _matchesData;
   bool _matchesError = false;
+  Map<String, dynamic>? _liveMatchesData;
+  bool _liveMatchesError = false;
+  bool _liveMatchesRefreshing = false;
   bool _initialLoading = true;
   Future<Map<String, dynamic>>? _fetchInFlight;
   Timer? _refreshTimer;
+  Timer? _liveMatchesTimer;
   Timer? _newsTimer;
   List<NewsModel> _news = const [];
   bool _newsError = false;
@@ -53,10 +58,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ApiService.autoRefreshInterval,
       (_) => refreshMatches(),
     );
+    _liveMatchesTimer = Timer.periodic(
+      ApiService.autoRefreshInterval,
+      (_) => refreshLiveMatches(),
+    );
   }
 
   Future<void> _loadInitialData() async {
-    await Future.wait([refreshMatches(), refreshNews()]);
+    await Future.wait([refreshMatches(), refreshLiveMatches(), refreshNews()]);
     if (mounted) setState(() => _initialLoading = false);
   }
 
@@ -113,10 +122,33 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> refreshLiveMatches() async {
+    if (_liveMatchesRefreshing || !mounted) return;
+    _liveMatchesRefreshing = true;
+    try {
+      final data = await ApiService().fetchLiveMatches();
+      if (!mounted) return;
+      setState(() {
+        _liveMatchesData = data;
+        _liveMatchesError = false;
+      });
+    } catch (error) {
+      if (mounted && _liveMatchesData == null) {
+        setState(() => _liveMatchesError = true);
+      }
+      debugPrint('Unable to refresh live matches: $error');
+    } finally {
+      _liveMatchesRefreshing = false;
+    }
+  }
+
+  List get _allLiveMatchList {
+    final liveList = _liveMatchesData?['data'];
+    return liveList is List ? liveList : const [];
+  }
+
   List get _liveMatches {
-    final data = _matchesData?['data'];
-    if (data is! List) return const [];
-    return data.where((match) {
+    return _allLiveMatchList.where((match) {
       final status = match is Map
           ? match['match_status']?.toString().toLowerCase() ?? ''
           : '';
@@ -132,7 +164,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 'null',
                 'none',
               }.contains(dayStumps.toLowerCase()));
-      return status.contains('live') && !hasStumps;
+      return !hasStumps;
     }).toList();
   }
 
@@ -140,6 +172,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       refreshMatches();
+      refreshLiveMatches();
       refreshNews();
     }
   }
@@ -147,6 +180,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     _refreshTimer?.cancel();
+    _liveMatchesTimer?.cancel();
     _newsTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -180,7 +214,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             toolbarHeight: 40,
             titleSpacing: 20,
             title: Text(
-              _selectedDestination == 0
+              _selectedDestination == 0 || _selectedDestination == 1
                   ? 'CRICKET LIVE'
                   : BottomMenu.labels[_selectedDestination],
               style: const TextStyle(
@@ -197,7 +231,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
           body: Padding(
             padding: EdgeInsets.symmetric(horizontal: AppSpacing.screenEdges),
-            child: _selectedDestination != 0
+            child: _selectedDestination == 1
+                ? MatchesTabView(
+                    liveMatches: _allLiveMatchList,
+                    allMatches: _matchesData?['data'] is List
+                        ? _matchesData!['data'] as List
+                        : const [],
+                    isLoading: _initialLoading,
+                    hasError: _liveMatchesError && _matchesError,
+                    onRefresh: () async {
+                      await Future.wait([
+                        refreshLiveMatches(),
+                        refreshMatches(),
+                      ]);
+                    },
+                  )
+                : _selectedDestination != 0
                 ? Center(child: Text(BottomMenu.labels[_selectedDestination]))
                 : _initialLoading
                 ? const Center(
@@ -252,10 +301,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             style: TextStyle(color: AppColors.secondary),
           )
         : null;
+    final Widget? liveStatus = _liveMatchesError && _liveMatchesData == null
+        ? const Text(
+            'Unable to load live matches.',
+            style: TextStyle(color: AppColors.secondary),
+          )
+        : null;
     return TabBarView(
       children: [
         _buildMatchList(matches, showNews: true, status: status),
-        _buildMatchList(_liveMatches, useLiveCardLayout: true, status: status),
+        _buildMatchList(
+          _liveMatches,
+          useLiveCardLayout: true,
+          status: liveStatus,
+        ),
       ],
     );
   }
@@ -826,10 +885,20 @@ class MatchCard extends StatelessWidget {
     return '$battingName needs $runs runs in $balls balls';
   }
 
-  String _score(dynamic value, String teamName) {
+  String _score(
+    dynamic value,
+    String teamName, {
+    String fallbackScore = '',
+    String fallbackOver = '',
+  }) {
     final innings = _getInnings(value);
 
     if (innings == null) {
+      if (fallbackScore.isNotEmpty) {
+        return fallbackOver.isEmpty
+            ? fallbackScore
+            : '$fallbackScore ($fallbackOver)';
+      }
       if (isLive && !hasStarted) return '';
       if (isLive && hasStarted) return '0-0 (0)';
 
@@ -852,10 +921,79 @@ class MatchCard extends StatelessWidget {
 
   DateTime? _getMatchDateTime() {
     final dateTime = _text(match['date_time']);
+    if (dateTime.isNotEmpty) {
+      final parsed = DateTime.tryParse(dateTime);
+      if (parsed != null) return parsed;
+    }
 
-    if (dateTime.isEmpty) return null;
+    const months = {
+      'jan': 1,
+      'feb': 2,
+      'mar': 3,
+      'apr': 4,
+      'may': 5,
+      'jun': 6,
+      'jul': 7,
+      'aug': 8,
+      'sep': 9,
+      'oct': 10,
+      'nov': 11,
+      'dec': 12,
+    };
 
-    return DateTime.tryParse(dateTime);
+    int? day;
+    int? month;
+    int? year;
+
+    // Parse upcomingMatches `date_wise`, e.g. "29 Dec 2026, Tuesday".
+    final dateWise = _text(match['date_wise']);
+    final wiseMatch = RegExp(
+      r'(\d{1,2})\s+([A-Za-z]{3})\w*\s+(\d{4})',
+    ).firstMatch(dateWise);
+    if (wiseMatch != null) {
+      day = int.tryParse(wiseMatch.group(1)!);
+      month = months[wiseMatch.group(2)!.toLowerCase()];
+      year = int.tryParse(wiseMatch.group(3)!);
+    }
+
+    // Fallback to `match_date`, e.g. "29-Dec".
+    if (day == null || month == null || year == null) {
+      final matchDate = _text(match['match_date']);
+      final shortMatch = RegExp(
+        r'(\d{1,2})[\s\-]+([A-Za-z]{3})',
+      ).firstMatch(matchDate);
+      if (shortMatch != null) {
+        day = int.tryParse(shortMatch.group(1)!);
+        month = months[shortMatch.group(2)!.toLowerCase()];
+        final now = DateTime.now();
+        year = now.year;
+        if (day != null && month != null) {
+          final candidate = DateTime(year, month, day);
+          if (candidate.isBefore(DateTime(now.year, now.month, now.day))) {
+            year += 1;
+          }
+        }
+      }
+    }
+
+    if (day == null || month == null || year == null) return null;
+
+    var hour = 0;
+    var minute = 0;
+    final matchTime = _text(match['match_time']);
+    final timeMatch = RegExp(
+      r'(\d{1,2}):(\d{2})(?:\s*(AM|PM))?',
+      caseSensitive: false,
+    ).firstMatch(matchTime);
+    if (timeMatch != null) {
+      hour = int.tryParse(timeMatch.group(1)!) ?? 0;
+      minute = int.tryParse(timeMatch.group(2)!) ?? 0;
+      final period = timeMatch.group(3)?.toUpperCase();
+      if (period == 'PM' && hour < 12) hour += 12;
+      if (period == 'AM' && hour == 12) hour = 0;
+    }
+
+    return DateTime(year, month, day, hour, minute);
   }
 
   String _getScheduleText(DateTime matchDateTime, BuildContext context) {
@@ -892,11 +1030,21 @@ class MatchCard extends StatelessWidget {
 
     final teamAScore = hideScores
         ? ''
-        : _score(match['team_a_score'], _text(match['team_a']));
+        : _score(
+            match['team_a_score'],
+            _text(match['team_a']),
+            fallbackScore: _text(match['team_a_scores']),
+            fallbackOver: _text(match['team_a_over']),
+          );
 
     final teamBScore = hideScores
         ? ''
-        : _score(match['team_b_score'], _text(match['team_b']));
+        : _score(
+            match['team_b_score'],
+            _text(match['team_b']),
+            fallbackScore: _text(match['team_b_scores']),
+            fallbackOver: _text(match['team_b_over']),
+          );
 
     final battingTeam = _battingTeam();
 
@@ -1194,6 +1342,22 @@ class MatchCard extends StatelessWidget {
     );
   }
 
+  List<Map<String, dynamic>> _getAllInnings(dynamic value) {
+    if (value is! Map) return const [];
+    final entries = <MapEntry<int, Map<String, dynamic>>>[];
+    for (final entry in value.entries) {
+      if (entry.key.toString() == 'team_id') continue;
+      if (entry.value is Map) {
+        final inningNum = int.tryParse(entry.key.toString()) ?? 0;
+        entries.add(
+          MapEntry(inningNum, Map<String, dynamic>.from(entry.value as Map)),
+        );
+      }
+    }
+    entries.sort((a, b) => a.key.compareTo(b.key));
+    return entries.map((e) => e.value).toList();
+  }
+
   Widget _liveTeam(String side, {required bool alignRight}) {
     final isTeamA = side == 'A';
     final fullName = _text(match[isTeamA ? 'team_a' : 'team_b']);
@@ -1201,9 +1365,13 @@ class MatchCard extends StatelessWidget {
       match[isTeamA ? 'team_a_short' : 'team_b_short'],
       fullName,
     );
-    final innings = _getInnings(
+    final allInnings = _getAllInnings(
       match[isTeamA ? 'team_a_score' : 'team_b_score'],
     );
+    final innings = allInnings.isNotEmpty ? allInnings.last : null;
+    final previousInnings = allInnings.length > 1
+        ? allInnings.sublist(0, allInnings.length - 1)
+        : const <Map<String, dynamic>>[];
     final bowlingSide = _teamSide(
       match['balling_team'] ?? match['bowling_team'],
     );
@@ -1215,6 +1383,9 @@ class MatchCard extends StatelessWidget {
     final overs = !hasStarted
         ? ''
         : innings?['over']?.toString() ?? (bowlingSide == side ? '0' : '');
+    final previousScoreText = previousInnings
+        .map((inn) => '${inn['score'] ?? 0}-${inn['wicket'] ?? 0}')
+        .join(' & ');
     final imageUrl = _text(match[isTeamA ? 'team_a_img' : 'team_b_img']);
     final avatar = Container(
       width: 44,
@@ -1248,26 +1419,69 @@ class MatchCard extends StatelessWidget {
             color: AppColors.primary,
           ),
         ),
-        if (score.isNotEmpty)
-          Text(
-            score,
-            maxLines: 1,
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: AppColors.primary,
+        if (previousInnings.isNotEmpty) ...[
+          if (score.isNotEmpty)
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: alignRight
+                  ? Alignment.centerRight
+                  : Alignment.centerLeft,
+              child: Text.rich(
+                TextSpan(
+                  text: score,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.primary,
+                  ),
+                  children: [
+                    if (overs.isNotEmpty)
+                      TextSpan(
+                        text: ' ($overs)',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w400,
+                          color: AppColors.secondary,
+                        ),
+                      ),
+                  ],
+                ),
+                maxLines: 1,
+              ),
             ),
-          ),
-        if (overs.isNotEmpty)
-          Text(
-            '$overs Overs',
-            maxLines: 1,
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: AppColors.secondary,
+          if (previousScoreText.isNotEmpty)
+            Text(
+              '& $previousScoreText',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w400,
+                color: AppColors.secondary,
+              ),
             ),
-          ),
+        ] else ...[
+          if (score.isNotEmpty)
+            Text(
+              score,
+              maxLines: 1,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppColors.primary,
+              ),
+            ),
+          if (overs.isNotEmpty)
+            Text(
+              '$overs Overs',
+              maxLines: 1,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: AppColors.secondary,
+              ),
+            ),
+        ],
       ],
     );
     return Row(
