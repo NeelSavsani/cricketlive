@@ -494,37 +494,6 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
         .trim();
   }
 
-  List<double> _momentumPoints(Map<String, dynamic> data) {
-    double? extractValue(dynamic entry) {
-      if (entry is num) return entry.toDouble();
-      if (entry is Map) {
-        for (final key in const ['score', 'run', 'runs', 'prob', 'value']) {
-          final raw = entry[key]?.toString().trim() ?? '';
-          if (raw.isEmpty) continue;
-          final leading = raw.split(RegExp(r'[/\-\s]')).first;
-          final parsed = double.tryParse(leading);
-          if (parsed != null) return parsed;
-        }
-      }
-      if (entry is String) {
-        final leading = entry.trim().split(RegExp(r'[/\-\s]')).first;
-        return double.tryParse(leading);
-      }
-      return null;
-    }
-
-    final points = <double>[];
-    for (final listKey in const ['s_history_1', 's_history_2']) {
-      final list = data[listKey];
-      if (list is! List) continue;
-      for (final entry in list) {
-        final value = extractValue(entry);
-        if (value != null) points.add(value);
-      }
-    }
-    return points;
-  }
-
   Widget _liveTab() {
     if (_liveLoading && _liveData == null) {
       return const Center(
@@ -709,7 +678,6 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     final partnershipText = _formatPartnership(data);
     final lastWicketText = _formatLastWicket(wicket);
     final yetToBat = _yetToBatNames(data['yet_to_bet'] ?? data['yet_to_bat']);
-    final momentumPoints = _momentumPoints(data);
 
     return RefreshIndicator(
       color: AppColors.appPrimary,
@@ -1266,27 +1234,6 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                       ),
                     ),
                   ],
-                ],
-              ),
-            ),
-
-            // Match Momentum Card
-            _livePanel(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'MATCH MOMENTUM',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w500,
-                      color: Color(0xFF33363B),
-                      letterSpacing: 0.3,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  _MatchMomentumChart(points: momentumPoints),
                 ],
               ),
             ),
@@ -2795,62 +2742,12 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
 
     return Column(
       children: [
-        // Team header bar matching the commentary design
-        Container(
-          color: Colors.white,
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.screenEdges,
-            vertical: 10,
-          ),
-          child: Row(
-            children: [
-              _squadTeamAvatar('team_a_img'),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  _text('team_a_short', 'TEAM A'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.primary,
-                  ),
-                ),
-              ),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 8),
-                child: Icon(
-                  Icons.swap_horiz,
-                  size: 18,
-                  color: AppColors.secondary,
-                ),
-              ),
-              Expanded(
-                child: Text(
-                  _text('team_b_short', 'TEAM B'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.right,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.primary,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              _squadTeamAvatar('team_b_img'),
-            ],
-          ),
-        ),
         if (inningKeys.isNotEmpty)
           Container(
             width: double.infinity,
             decoration: const BoxDecoration(
               color: Colors.white,
               border: Border(
-                top: BorderSide(color: Color(0xFFF0F1F3)),
                 bottom: BorderSide(color: Color(0xFFE5E7EB)),
               ),
             ),
@@ -3234,10 +3131,10 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
 
     return Container(
       margin: isHighlighted
-          ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
+          ? const EdgeInsets.symmetric(horizontal: 6, vertical: 6)
           : EdgeInsets.zero,
       padding: EdgeInsets.symmetric(
-        horizontal: isHighlighted ? 10 : 14,
+        horizontal: isHighlighted ? 7 : 14,
         vertical: 12,
       ),
       decoration: isHighlighted
@@ -4746,213 +4643,6 @@ class _TossNotchPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class _MatchMomentumChart extends StatelessWidget {
-  final List<double> points;
-
-  const _MatchMomentumChart({required this.points});
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 82,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(
-            width: 30,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '100%',
-                  style: TextStyle(
-                    fontSize: 9.5,
-                    color: Color(0xFF6B7077),
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                Text(
-                  '50%',
-                  style: TextStyle(
-                    fontSize: 9.5,
-                    color: Color(0xFF6B7077),
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                SizedBox(height: 8),
-              ],
-            ),
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: CustomPaint(
-              painter: _MatchMomentumPainter(points),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MatchMomentumPainter extends CustomPainter {
-  final List<double> rawPoints;
-
-  _MatchMomentumPainter(this.rawPoints);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-    const topPad = 4.0;
-    const bottomPad = 2.0;
-    final chartH = h - topPad - bottomPad;
-
-    // Subtle horizontal grid lines at 100%, 50%, 0%
-    final gridPaint = Paint()
-      ..color = const Color(0xFFEBECEE)
-      ..strokeWidth = 1;
-    canvas.drawLine(Offset(0, topPad), Offset(w, topPad), gridPaint);
-    canvas.drawLine(
-      Offset(0, topPad + chartH * 0.5),
-      Offset(w, topPad + chartH * 0.5),
-      gridPaint,
-    );
-    canvas.drawLine(
-      Offset(0, topPad + chartH),
-      Offset(w, topPad + chartH),
-      gridPaint,
-    );
-
-    // Normalize data points into [0.05..0.95] so the line stays cleanly inside
-    final List<double> normalized;
-    if (rawPoints.length >= 2) {
-      final minVal = rawPoints.reduce((a, b) => a < b ? a : b);
-      final maxVal = rawPoints.reduce((a, b) => a > b ? a : b);
-      final span = (maxVal - minVal).abs();
-      normalized = rawPoints.map((v) {
-        if (span < 0.001) return 0.65;
-        return 0.15 + ((v - minVal) / span) * 0.78;
-      }).toList();
-    } else if (rawPoints.length == 1) {
-      normalized = const [0.65, 0.65];
-    } else {
-      // No momentum history yet — render flat midline baseline.
-      final midY = topPad + chartH * 0.5;
-      final dashPaint = Paint()
-        ..color = const Color(0xFFD0D5DD)
-        ..strokeWidth = 1.5;
-      for (double x = 0; x < w; x += 8) {
-        canvas.drawLine(
-          Offset(x, midY),
-          Offset((x + 4).clamp(0, w), midY),
-          dashPaint,
-        );
-      }
-      return;
-    }
-
-    final pts = <Offset>[];
-    for (var i = 0; i < normalized.length; i++) {
-      final x = (i / (normalized.length - 1)) * w;
-      final y = topPad + (1 - normalized[i]) * chartH;
-      pts.add(Offset(x, y));
-    }
-
-    final splitIndex = (pts.length - 1) ~/ 2;
-    final splitPoint = pts[splitIndex];
-
-    // Vertical dashed divider at transition point
-    final dashedPaint = Paint()
-      ..color = const Color(0xFFD5D9E0)
-      ..strokeWidth = 1;
-    for (double y = topPad; y < topPad + chartH; y += 5) {
-      canvas.drawLine(
-        Offset(splitPoint.dx, y),
-        Offset(splitPoint.dx, (y + 3).clamp(topPad, topPad + chartH)),
-        dashedPaint,
-      );
-    }
-
-    _drawSmoothSegment(
-      canvas,
-      pts.sublist(0, splitIndex + 1),
-      topPad + chartH,
-      const Color(0xFF0B63E5),
-    );
-    _drawSmoothSegment(
-      canvas,
-      pts.sublist(splitIndex),
-      topPad + chartH,
-      const Color(0xFF0FA958),
-    );
-
-    // Transition marker dot (blue with crisp white ring)
-    canvas.drawCircle(splitPoint, 5, Paint()..color = Colors.white);
-    canvas.drawCircle(
-      splitPoint,
-      3.5,
-      Paint()..color = const Color(0xFF0B63E5),
-    );
-  }
-
-  void _drawSmoothSegment(
-    Canvas canvas,
-    List<Offset> segment,
-    double baseY,
-    Color color,
-  ) {
-    if (segment.length < 2) return;
-    final linePath = Path()..moveTo(segment.first.dx, segment.first.dy);
-    for (var i = 0; i < segment.length - 1; i++) {
-      final p0 = segment[i];
-      final p1 = segment[i + 1];
-      final midX = (p0.dx + p1.dx) * 0.5;
-      linePath.cubicTo(midX, p0.dy, midX, p1.dy, p1.dx, p1.dy);
-    }
-
-    final fillPath = Path.from(linePath)
-      ..lineTo(segment.last.dx, baseY)
-      ..lineTo(segment.first.dx, baseY)
-      ..close();
-
-    final fillRect = Rect.fromLTRB(
-      segment.first.dx,
-      0,
-      segment.last.dx,
-      baseY,
-    );
-    final fillPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [
-          color.withValues(alpha: 0.28),
-          color.withValues(alpha: 0.04),
-        ],
-      ).createShader(fillRect);
-    canvas.drawPath(fillPath, fillPaint);
-
-    final strokePaint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.1
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    canvas.drawPath(linePath, strokePaint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _MatchMomentumPainter oldDelegate) {
-    if (oldDelegate.rawPoints.length != rawPoints.length) return true;
-    for (var i = 0; i < rawPoints.length; i++) {
-      if (oldDelegate.rawPoints[i] != rawPoints[i]) return true;
-    }
-    return false;
-  }
 }
 
 class _CommentaryBall {
