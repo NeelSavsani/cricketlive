@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/news_category.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+import '../theme/app_typography.dart';
 
 class NewsCategoryBadges extends StatelessWidget {
   final NewsCategory selected;
@@ -20,13 +21,13 @@ class NewsCategoryBadges extends StatelessWidget {
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.screenEdges,
-        vertical: 8,
+        vertical: AppSpacing.sm,
       ),
       child: Row(
         children: [
           for (final category in NewsCategory.values)
             Padding(
-              padding: const EdgeInsets.only(right: 8),
+              padding: const EdgeInsets.only(right: AppSpacing.sm),
               child: ChoiceChip(
                 label: Text(category.label),
                 selected: selected == category,
@@ -35,12 +36,10 @@ class NewsCategoryBadges extends StatelessWidget {
                 selectedColor: AppColors.appPrimary,
                 backgroundColor: Colors.white,
                 side: const BorderSide(color: AppColors.border),
-                labelStyle: TextStyle(
+                labelStyle: AppTypography.chip.copyWith(
                   color: selected == category
                       ? Colors.white
                       : AppColors.secondary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),

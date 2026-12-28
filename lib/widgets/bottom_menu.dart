@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../theme/app_typography.dart';
 
 class BottomMenu extends StatelessWidget {
   final int currentIndex;
@@ -44,7 +46,10 @@ class BottomMenu extends StatelessWidget {
         backgroundColor: Colors.white,
         selectedItemColor: AppColors.appPrimary,
         unselectedItemColor: AppColors.secondary,
-        selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600),
+        selectedLabelStyle: AppTypography.caption.copyWith(
+          fontWeight: FontWeight.w600,
+        ),
+        unselectedLabelStyle: AppTypography.caption,
         currentIndex: currentIndex,
         onTap: onTap,
         items: List.generate(labels.length, (index) {
@@ -52,8 +57,8 @@ class BottomMenu extends StatelessWidget {
           return BottomNavigationBarItem(
             icon: SvgPicture.asset(
               isSelected ? _filledIcons[index] : _outlineIcons[index],
-              width: 24,
-              height: 24,
+              width: AppSpacing.iconLG,
+              height: AppSpacing.iconLG,
               colorFilter: ColorFilter.mode(
                 isSelected ? AppColors.appPrimary : AppColors.secondary,
                 BlendMode.srcIn,

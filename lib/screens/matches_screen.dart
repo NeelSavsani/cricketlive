@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../services/api_service.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../theme/app_typography.dart';
 import 'home_screen.dart';
 import 'match_info_screen.dart';
 
@@ -188,21 +190,15 @@ class _MatchesTabViewState extends State<MatchesTabView> {
         children: [
           Container(
             color: Colors.white,
-            height: 40,
+            height: AppSpacing.huge,
             alignment: Alignment.centerLeft,
             child: TabBar(
               isScrollable: true,
               tabAlignment: TabAlignment.start,
               labelColor: AppColors.primary,
               unselectedLabelColor: AppColors.secondary,
-              labelStyle: const TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
-              ),
-              unselectedLabelStyle: const TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w500,
-              ),
+              labelStyle: AppTypography.tabLabel,
+              unselectedLabelStyle: AppTypography.tabLabelUnselected,
               indicatorColor: AppColors.primary,
               indicatorWeight: 2.5,
               indicatorSize: TabBarIndicatorSize.tab,
@@ -268,12 +264,12 @@ class _MatchesTabViewState extends State<MatchesTabView> {
       children: [
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
           child: Row(
             children: [
               for (final category in _matchCategories)
                 Padding(
-                  padding: const EdgeInsets.only(right: 8),
+                  padding: const EdgeInsets.only(right: AppSpacing.sm),
                   child: ChoiceChip(
                     label: Text(category),
                     selected: selectedCategory == category,
@@ -282,12 +278,10 @@ class _MatchesTabViewState extends State<MatchesTabView> {
                     selectedColor: AppColors.appPrimary,
                     backgroundColor: Colors.white,
                     side: const BorderSide(color: AppColors.border),
-                    labelStyle: TextStyle(
+                    labelStyle: AppTypography.chip.copyWith(
                       color: selectedCategory == category
                           ? Colors.white
                           : AppColors.secondary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
@@ -304,10 +298,7 @@ class _MatchesTabViewState extends State<MatchesTabView> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        emptyText,
-                        style: const TextStyle(color: AppColors.secondary),
-                      ),
+                      Text(emptyText, style: AppTypography.secondary),
                       TextButton(
                         onPressed: onRefresh,
                         child: const Text('Retry'),
@@ -318,7 +309,7 @@ class _MatchesTabViewState extends State<MatchesTabView> {
               : _buildStandardMatchList(
                   matches,
                   emptyText: emptyText,
-                  topPadding: 6,
+                  topPadding: AppSpacing.xs,
                   onRefresh: onRefresh,
                 ),
         ),
@@ -353,7 +344,12 @@ class _MatchesTabViewState extends State<MatchesTabView> {
       onRefresh: widget.onRefresh,
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(0, 14, 0, 20),
+        padding: const EdgeInsets.fromLTRB(
+          0,
+          AppSpacing.listTop,
+          0,
+          AppSpacing.listBottom,
+        ),
         itemCount: matches.length,
         itemBuilder: (context, index) {
           final item = matches[index];
@@ -397,7 +393,7 @@ class _MatchesTabViewState extends State<MatchesTabView> {
       onRefresh: onRefresh,
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(0, topPadding, 0, 20),
+        padding: EdgeInsets.fromLTRB(0, topPadding, 0, AppSpacing.listBottom),
         itemCount: matches.length,
         itemBuilder: (context, index) {
           final item = matches[index];
@@ -433,7 +429,12 @@ class _MatchesTabViewState extends State<MatchesTabView> {
       onRefresh: widget.onRefresh,
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(0, 14, 0, 20),
+        padding: const EdgeInsets.fromLTRB(
+          0,
+          AppSpacing.listTop,
+          0,
+          AppSpacing.listBottom,
+        ),
         itemCount: groups.length,
         itemBuilder: (context, index) {
           final entry = groups[index];
@@ -441,12 +442,15 @@ class _MatchesTabViewState extends State<MatchesTabView> {
           final firstMatch = entry.value.first;
           final seriesType = (firstMatch['series_type'] ?? '').toString().trim();
           return Container(
-            margin: const EdgeInsets.only(bottom: 12),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            margin: const EdgeInsets.only(bottom: AppSpacing.cardGap),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+              vertical: AppSpacing.md,
+            ),
             decoration: BoxDecoration(
               color: Colors.white,
               border: Border.all(color: AppColors.border, width: 1),
-              borderRadius: BorderRadius.circular(13),
+              borderRadius: BorderRadius.circular(AppSpacing.radiusLG),
             ),
             child: InkWell(
               onTap: () {
@@ -476,22 +480,15 @@ class _MatchesTabViewState extends State<MatchesTabView> {
                           entry.key,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.primary,
-                          ),
+                          style: AppTypography.cardTitle,
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: AppSpacing.xs),
                         Text(
                           [
                             if (seriesType.isNotEmpty) seriesType,
                             '$count ${count == 1 ? 'Match' : 'Matches'}',
                           ].join(' • '),
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            color: AppColors.secondary,
-                          ),
+                          style: AppTypography.secondary,
                         ),
                       ],
                     ),
@@ -499,7 +496,7 @@ class _MatchesTabViewState extends State<MatchesTabView> {
                   const Icon(
                     Icons.chevron_right,
                     color: AppColors.secondary,
-                    size: 22,
+                    size: AppSpacing.iconMD,
                   ),
                 ],
               ),

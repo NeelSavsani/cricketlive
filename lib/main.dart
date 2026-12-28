@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'screens/home_screen.dart';
 import 'theme/app_colors.dart';
+import 'theme/app_typography.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -19,7 +20,13 @@ class MyApp extends StatelessWidget {
       theme: ThemeData(
         scaffoldBackgroundColor: AppColors.background,
         useMaterial3: true,
-        fontFamily: 'Poppins',
+        fontFamily: AppTypography.fontFamily,
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.white,
+          foregroundColor: AppColors.primary,
+          elevation: 0,
+        ),
       ),
       home: const HomeScreen(),
     );

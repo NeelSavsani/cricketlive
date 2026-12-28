@@ -4,6 +4,8 @@ import '../models/news_category.dart';
 import '../models/news_model.dart';
 import '../screens/news_detail_screen.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../theme/app_typography.dart';
 
 class NewsCard extends StatelessWidget {
   final NewsModel news;
@@ -25,30 +27,25 @@ class NewsCard extends StatelessWidget {
     );
 
     return InkWell(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(AppSpacing.radiusLG),
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (context) => NewsDetailScreen(news: news),
         ),
       ),
       child: Container(
-        margin: const EdgeInsets.only(top: 0),
-        padding: const EdgeInsets.only(
-          left: 10,
-          right: 10,
-          top: 10,
-          bottom: 10,
-        ),
+        margin: const EdgeInsets.only(bottom: AppSpacing.cardGap),
+        padding: AppSpacing.cardInsets,
         constraints: const BoxConstraints(minHeight: 100),
         decoration: BoxDecoration(
           color: Colors.white,
           border: Border.all(color: AppColors.border),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppSpacing.radiusLG),
         ),
         child: Row(
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(5),
+              borderRadius: BorderRadius.circular(AppSpacing.radiusSM),
               child: SizedBox(
                 width: 100,
                 height: 100,
@@ -62,7 +59,7 @@ class NewsCard extends StatelessWidget {
                       ),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -71,53 +68,39 @@ class NewsCard extends StatelessWidget {
                   if (showCategoryBadge) ...[
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
+                        horizontal: AppSpacing.sm,
+                        vertical: AppSpacing.xs / 2,
                       ),
                       decoration: BoxDecoration(
                         color: AppColors.appPrimary.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(AppSpacing.radiusLG),
                       ),
                       child: Text(
                         NewsCategory.forArticle(news).articleLabel.toUpperCase(),
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
+                        style: AppTypography.chip.copyWith(
                           color: AppColors.appPrimary,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: AppSpacing.xs),
                   ],
                   Text(
                     news.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.primary,
-                    ),
+                    style: AppTypography.cardTitle,
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: AppSpacing.xs),
                   Text(
                     news.description,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w400,
-                      color: AppColors.secondary,
-                    ),
+                    style: AppTypography.secondary,
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: AppSpacing.xs),
                   const Text(
                     'CricketLive',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.secondary,
-                    ),
+                    style: AppTypography.secondaryMedium,
                   ),
                 ],
               ),

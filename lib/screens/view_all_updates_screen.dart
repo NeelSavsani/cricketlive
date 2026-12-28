@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../models/news_category.dart';
 import '../services/api_service.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_typography.dart';
 import '../widgets/news_category_badges.dart';
 import '../widgets/news_list.dart';
 
@@ -75,10 +76,7 @@ class _ViewAllUpdatesScreenState extends State<ViewAllUpdatesScreen>
         leading: const BackButton(),
         leadingWidth: 55,
         titleSpacing: 0,
-        title: const Text(
-          'Updates',
-          style: TextStyle(fontWeight: FontWeight.w600),
-        ),
+        title: const Text('Updates', style: AppTypography.screenTitle),
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white,
         foregroundColor: AppColors.primary,

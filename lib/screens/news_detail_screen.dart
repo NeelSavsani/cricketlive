@@ -5,6 +5,7 @@ import 'package:html/parser.dart' as html;
 import '../models/news_model.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+import '../theme/app_typography.dart';
 
 class NewsDetailScreen extends StatelessWidget {
   final NewsModel news;
@@ -66,45 +67,20 @@ class NewsDetailScreen extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          news.title,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.primary,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          news.pubDate,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppColors.secondary,
-                          ),
-                        ),
-                        const SizedBox(height: 14),
+                        Text(news.title, style: AppTypography.cardTitle),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(news.pubDate, style: AppTypography.secondary),
+                        const SizedBox(height: AppSpacing.lg),
                         if (news.description.isNotEmpty) ...[
-                          Text(
-                            news.description,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              color: AppColors.primary,
-                              height: 1.5,
-                            ),
-                          ),
-                          const SizedBox(height: 14),
+                          Text(news.description, style: AppTypography.body),
+                          const SizedBox(height: AppSpacing.md),
                         ],
                         for (final paragraph in paragraphs)
                           Padding(
-                            padding: const EdgeInsets.only(bottom: 14),
-                            child: Text(
-                              paragraph,
-                              style: const TextStyle(
-                                fontSize: 14,
-                                color: AppColors.primary,
-                                height: 1.5,
-                              ),
+                            padding: const EdgeInsets.only(
+                              bottom: AppSpacing.md,
                             ),
+                            child: Text(paragraph, style: AppTypography.body),
                           ),
                       ],
                     ),
@@ -116,7 +92,7 @@ class NewsDetailScreen extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.screenHorizontal,
-                  vertical: 8,
+                  vertical: AppSpacing.sm,
                 ),
                 child: Align(
                   alignment: Alignment.topLeft,
@@ -142,7 +118,7 @@ class NewsDetailScreen extends StatelessWidget {
       child: IconButton(
         onPressed: onPressed,
         tooltip: label,
-        iconSize: 20, // Controls the size of the icon itself (default is 24)
+        iconSize: AppSpacing.iconMD, // Controls the size of the icon itself (default is 24)
         padding: EdgeInsets.zero, // Removes default 8.0 padding
         constraints: const BoxConstraints(
           minWidth: 36,  // Controls the overall width of the circle

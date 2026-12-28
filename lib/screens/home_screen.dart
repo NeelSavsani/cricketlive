@@ -8,6 +8,7 @@ import '../models/news_model.dart';
 import '../services/api_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+import '../theme/app_typography.dart';
 import '../widgets/bottom_menu.dart';
 import '../widgets/exit_confirmation_dialog.dart';
 import '../widgets/news_card.dart';
@@ -16,8 +17,9 @@ import 'matches_screen.dart';
 import 'view_all_updates_screen.dart';
 
 const double _carouselPageInset = 0;
-const double _matchListTopPadding = 18;
-const double _matchListBottomPadding = 20;
+const double _matchListTopPadding = AppSpacing.listTop;
+// Last card already includes AppSpacing.cardGap (12px) bottom margin.
+const double _matchListBottomPadding = 0;
 const double _matchCarouselHeight = 209;
 
 class HomeScreen extends StatefulWidget {
@@ -211,17 +213,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             backgroundColor: Colors.white,
             surfaceTintColor: Colors.white,
             elevation: 0,
-            toolbarHeight: 40,
-            titleSpacing: 20,
+            toolbarHeight: AppSpacing.huge,
+            titleSpacing: AppSpacing.screenHorizontal,
             title: Text(
               _selectedDestination == 0 || _selectedDestination == 1
                   ? 'CRICKET LIVE'
                   : BottomMenu.labels[_selectedDestination],
-              style: const TextStyle(
-                fontSize: 18,
+              style: AppTypography.screenTitle.copyWith(
                 fontWeight: FontWeight.w800,
-                color: AppColors.primary,
-                letterSpacing: 0.3,
               ),
             ),
           ),
@@ -258,21 +257,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     children: [
                       Container(
                         color: Colors.white,
-                        height: 40,
+                        height: AppSpacing.huge,
                         alignment: Alignment.centerLeft,
                         child: TabBar(
                           isScrollable: true,
                           tabAlignment: TabAlignment.start,
                           labelColor: AppColors.appPrimary,
                           unselectedLabelColor: AppColors.secondary,
-                          labelStyle: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                          unselectedLabelStyle: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w400,
-                          ),
+                          labelStyle: AppTypography.tabLabel,
+                          unselectedLabelStyle:
+                              AppTypography.tabLabelUnselected,
                           indicatorColor: AppColors.appPrimary,
                           indicatorWeight: 4,
                           indicatorSize: TabBarIndicatorSize.label,
@@ -376,7 +370,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 useLiveCardLayout: useLiveCardLayout,
               ),
             if (showNews) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.sectionGap),
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: _carouselPageInset,
@@ -387,12 +381,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
+                        Text(
                           'LATEST UPDATES',
-                          style: TextStyle(
-                            fontSize: 16,
+                          style: AppTypography.sectionHeading.copyWith(
                             fontWeight: FontWeight.w500,
-                            color: AppColors.primary,
                           ),
                         ),
                         TextButton(
@@ -405,16 +397,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           style: TextButton.styleFrom(
                             foregroundColor: AppColors.secondary,
                             minimumSize: Size.zero,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 4,
-                              vertical: 4,
-                            ),
+                            padding: const EdgeInsets.all(AppSpacing.xs),
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
                           child: const Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text('VIEW ALL', style: TextStyle(fontSize: 14)),
+                              Text('VIEW ALL', style: AppTypography.button),
                               Icon(Icons.chevron_right, size: 18),
                             ],
                           ),
@@ -471,10 +460,22 @@ class _MatchCarouselState extends State<MatchCarousel> {
   @override
   void initState() {
     super.initState();
-    _pageController = PageController(
-      initialPage: widget.matches.length > 1 ? widget.matches.length * 1000 : 0,
-      viewportFraction: 1.0,
-    );
+    _pageController = PageController(initialPage: 0, viewportFraction: 1.0);
+  }
+
+  @override
+  void didUpdateWidget(covariant MatchCarousel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.matches.isEmpty) {
+      currentIndex = 0;
+    } else if (currentIndex >= widget.matches.length) {
+      currentIndex = widget.matches.length - 1;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _pageController.hasClients) {
+          _pageController.jumpToPage(currentIndex);
+        }
+      });
+    }
   }
 
   @override
@@ -485,6 +486,7 @@ class _MatchCarouselState extends State<MatchCarousel> {
 
   @override
   Widget build(BuildContext context) {
+    final total = widget.matches.length;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -492,21 +494,19 @@ class _MatchCarouselState extends State<MatchCarousel> {
           height: widget.useLiveCardLayout ? 180 : 209,
           child: PageView.builder(
             controller: _pageController,
-            itemCount: widget.matches.length == 1 ? 1 : null,
+            itemCount: total,
             clipBehavior: Clip.hardEdge,
-            physics: widget.matches.length == 1
+            physics: total <= 1
                 ? const NeverScrollableScrollPhysics()
                 : const PageScrollPhysics(),
             pageSnapping: true,
             onPageChanged: (index) {
               setState(() {
-                currentIndex = index % widget.matches.length;
+                currentIndex = index;
               });
             },
             itemBuilder: (context, index) {
-              final match = Map<String, dynamic>.from(
-                widget.matches[index % widget.matches.length],
-              );
+              final match = Map<String, dynamic>.from(widget.matches[index]);
 
               return Padding(
                 padding: const EdgeInsets.symmetric(
@@ -520,28 +520,70 @@ class _MatchCarouselState extends State<MatchCarousel> {
             },
           ),
         ),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: List.generate(widget.matches.length, (index) {
-              final isSelected = currentIndex == index;
-
-              return AnimatedContainer(
-                duration: const Duration(milliseconds: 250),
-                curve: Curves.easeInOut,
-                margin: const EdgeInsets.symmetric(horizontal: 2),
-                height: 5,
-                width: isSelected ? 18 : 12,
-                decoration: BoxDecoration(
-                  color: isSelected ? Colors.black : const Color(0xFFD6D6D6),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              );
-            }),
+        if (total > 0)
+          _CarouselDotIndicator(
+            itemCount: total,
+            currentIndex: currentIndex,
           ),
-        ),
       ],
+    );
+  }
+}
+
+class _CarouselDotIndicator extends StatelessWidget {
+  final int itemCount;
+  final int currentIndex;
+
+  const _CarouselDotIndicator({
+    required this.itemCount,
+    required this.currentIndex,
+  });
+
+  static const int _maxVisibleDots = 5;
+  static const double _activeSize = 12;
+  static const double _adjacentSize = 9;
+  static const double _outerSize = 5;
+
+  @override
+  Widget build(BuildContext context) {
+    final visibleCount = itemCount < _maxVisibleDots
+        ? itemCount
+        : _maxVisibleDots;
+    final clampedIndex = currentIndex.clamp(0, itemCount - 1);
+    final windowStart = itemCount <= _maxVisibleDots
+        ? 0
+        : (clampedIndex - 2).clamp(0, itemCount - _maxVisibleDots);
+    final activeDotIndex = clampedIndex - windowStart;
+
+    return SizedBox(
+      height: _activeSize,
+      child: Center(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: List.generate(visibleCount, (dotIndex) {
+            final distance = (dotIndex - activeDotIndex).abs();
+            final size = distance == 0
+                ? _activeSize
+                : distance == 1
+                ? _adjacentSize
+                : _outerSize;
+            final isActive = distance == 0;
+
+            return AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeInOut,
+              margin: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                color: isActive ? AppColors.appPrimary : AppColors.border,
+                shape: BoxShape.circle,
+              ),
+            );
+          }),
+        ),
+      ),
     );
   }
 }
@@ -1066,17 +1108,24 @@ class MatchCard extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: () => _openMatch(context, openLiveTab: _isActivelyLive),
       child: Container(
-        margin: EdgeInsets.only(bottom: useLiveCardLayout ? 8 : 16),
+        margin: EdgeInsets.only(
+          bottom: useLiveCardLayout ? AppSpacing.cardGap : AppSpacing.lg,
+        ),
         decoration: BoxDecoration(
           color: Colors.white,
           border: Border.all(color: AppColors.border, width: 1),
-          borderRadius: BorderRadius.circular(13),
+          borderRadius: BorderRadius.circular(AppSpacing.radiusLG),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                AppSpacing.md,
+                AppSpacing.md,
+                AppSpacing.sm,
+              ),
               child: Row(
                 children: [
                   Expanded(
@@ -1085,19 +1134,16 @@ class MatchCard extends StatelessWidget {
                       children: [
                         Text(
                           series,
-                          style: const TextStyle(
-                            fontSize: 16,
+                          style: AppTypography.cardTitle.copyWith(
                             fontWeight: FontWeight.w500,
-                            color: AppColors.primary,
                           ),
                         ),
                         if (!useLiveCardLayout) ...[
-                          const SizedBox(height: 4),
+                          const SizedBox(height: AppSpacing.xs),
                           Text(
                             '$matchNumber • $matchDate • $matchTime',
-                            style: const TextStyle(
+                            style: AppTypography.secondary.copyWith(
                               fontSize: 14,
-                              color: AppColors.secondary,
                             ),
                           ),
                         ],
@@ -1106,7 +1152,7 @@ class MatchCard extends StatelessWidget {
                   ),
                   const Icon(
                     Icons.chevron_right,
-                    size: 27,
+                    size: AppSpacing.iconLG,
                     color: Colors.black,
                   ),
                 ],
@@ -1115,7 +1161,12 @@ class MatchCard extends StatelessWidget {
 
             if (useLiveCardLayout && isLive) ...[
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                  AppSpacing.md,
+                  0,
+                ),
                 child: Row(
                   children: [
                     Expanded(

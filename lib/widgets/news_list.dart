@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/news_model.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+import '../theme/app_typography.dart';
 import 'news_card.dart';
 
 typedef NewsFeed = ({List<NewsModel> news, bool isLoading, bool hasError});
@@ -26,23 +27,32 @@ class NewsList extends StatelessWidget {
       onRefresh: onRefresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.only(
-          left: AppSpacing.screenEdges,
-          right: AppSpacing.screenEdges,
-          top: 0,
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.screenEdges,
+          AppSpacing.sm,
+          AppSpacing.screenEdges,
+          AppSpacing.listBottom,
         ),
         children: [
           if (feed.news.isEmpty)
             if (feed.isLoading)
-              const Center(
-                child: CircularProgressIndicator(color: AppColors.appPrimary),
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: AppSpacing.huge),
+                child: Center(
+                  child: CircularProgressIndicator(color: AppColors.appPrimary),
+                ),
               )
             else
-              Text(
-                feed.hasError
-                    ? 'Unable to load news. Pull to refresh.'
-                    : 'No news available',
-                style: const TextStyle(color: AppColors.secondary),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.huge),
+                child: Center(
+                  child: Text(
+                    feed.hasError
+                        ? 'Unable to load news. Pull to refresh.'
+                        : 'No news available',
+                    style: AppTypography.secondary,
+                  ),
+                ),
               )
           else
             for (final item in feed.news)

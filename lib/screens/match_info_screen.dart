@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 import '../services/api_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
+import '../theme/app_typography.dart';
 
 class MatchInfoScreen extends StatefulWidget {
   final String matchId;
@@ -354,12 +355,9 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
 
   Widget _livePanel(
     Widget child, {
-    EdgeInsetsGeometry padding = const EdgeInsets.symmetric(
-      horizontal: 14,
-      vertical: 11,
-    ),
-    double marginBottom = 8,
-    double radius = 10,
+    EdgeInsetsGeometry padding = AppSpacing.sectionCardInsets,
+    double marginBottom = AppSpacing.sm,
+    double radius = AppSpacing.radiusLG,
   }) => Container(
     width: double.infinity,
     margin: EdgeInsets.only(bottom: marginBottom),
@@ -824,7 +822,12 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
       child: Container(
         color: const Color(0xFFF4F5F7),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(10, 8, 10, 16),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.screenEdges,
+            AppSpacing.sm,
+            AppSpacing.screenEdges,
+            AppSpacing.listBottom,
+          ),
           children: [
             // Hero Live Score Card
             Container(
@@ -2829,7 +2832,12 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
         child: ColoredBox(
           color: const Color(0xFFF4F5F7),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(10, 10, 10, 20),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.screenEdges,
+              AppSpacing.sm,
+              AppSpacing.screenEdges,
+              AppSpacing.listBottom,
+            ),
             children: [
               for (final key in inningKeys)
                 if (scorecardMap[key] is Map)
@@ -3700,7 +3708,12 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
         child: ColoredBox(
           color: const Color(0xFFF4F5F7),
           child: ListView.builder(
-            padding: const EdgeInsets.fromLTRB(10, 10, 10, 20),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.screenEdges,
+              AppSpacing.sm,
+              AppSpacing.screenEdges,
+              AppSpacing.listBottom,
+            ),
             itemCount: overs.length,
             itemBuilder: (context, index) {
               final over = overs[index];
@@ -4628,22 +4641,15 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
               headerTitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: AppColors.primary,
-              ),
+              style: AppTypography.cardTitle,
             ),
-            SizedBox(height: 2),
+            const SizedBox(height: AppSpacing.xs / 2),
             if (_match != null)
               Text(
                 '${_text('matchs')}, ${_text('place')}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: AppColors.secondary,
-                ),
+                style: AppTypography.secondary.copyWith(fontSize: 14),
               ),
           ],
         ),
@@ -4717,10 +4723,9 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                           labelColor: AppColors.primary,
                           unselectedLabelColor: AppColors.secondary,
                           indicatorColor: AppColors.appPrimary,
-                          labelStyle: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
+                          labelStyle: AppTypography.tabLabel,
+                          unselectedLabelStyle:
+                              AppTypography.tabLabelUnselected,
                           tabs: [
                             const Tab(text: 'INFO'),
                             if (_isLive) const Tab(text: 'LIVE'),
@@ -5890,11 +5895,7 @@ class _ScorecardStatHeader extends StatelessWidget {
     child: Text(
       text,
       textAlign: TextAlign.right,
-      style: const TextStyle(
-        fontSize: 14,
-        fontWeight: FontWeight.w600,
-        color: Color(0xFF22252A),
-      ),
+      style: AppTypography.tableHeader.copyWith(fontSize: 14),
     ),
   );
 }
@@ -5913,10 +5914,8 @@ class _ScorecardStatValue extends StatelessWidget {
       text,
       textAlign: TextAlign.right,
       maxLines: 1,
-      style: TextStyle(
-        fontSize: 14,
-        fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
-        color: const Color(0xFF1A1A1A),
+      style: (bold ? AppTypography.bodyBold : AppTypography.body).copyWith(
+        height: 1.2,
       ),
     ),
   );
