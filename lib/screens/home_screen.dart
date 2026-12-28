@@ -257,7 +257,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                     Expanded(
                       child: Padding(
-                        padding: AppSpacing.screenPadding,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.cardGap / 2,
+                        ),
                         child: _buildMatchTabs(),
                       ),
                     ),
@@ -285,11 +287,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         : null;
     return TabBarView(
       children: [
-        _buildMatchList(matches, showNews: true, status: status),
-        _buildMatchList(
-          _liveMatches,
-          useLiveCardLayout: true,
-          status: liveStatus,
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.cardGap / 2,
+          ),
+          child: _buildMatchList(matches, showNews: true, status: status),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.cardGap / 2,
+          ),
+          child: _buildMatchList(
+            _liveMatches,
+            useLiveCardLayout: true,
+            status: liveStatus,
+          ),
         ),
       ],
     );
