@@ -81,15 +81,30 @@ class _MatchesTabViewState extends State<MatchesTabView> {
     super.dispose();
   }
 
+  String _listSignature(List list) {
+    if (list.isEmpty) return '0';
+    final first = list.first;
+    final last = list.last;
+    final fId = first is Map ? '${first['match_id']}:${first['match_status']}:${first['team_a_scores']}:${first['team_b_scores']}' : '';
+    final lId = last is Map ? '${last['match_id']}:${last['match_status']}' : '';
+    return '${list.length}|$fId|$lId';
+  }
+
   Future<void> _loadUpcomingMatches() async {
     if (_upcomingLoading || !mounted) return;
     _upcomingLoading = true;
     try {
       final response = await ApiService().fetchUpcomingMatches();
       if (!mounted) return;
-      final list = response['data'];
+      final rawList = response['data'];
+      final next = rawList is List ? rawList : const [];
+      if (_upcomingMatchesData != null &&
+          !_upcomingError &&
+          _listSignature(_upcomingMatchesData!) == _listSignature(next)) {
+        return;
+      }
       setState(() {
-        _upcomingMatchesData = list is List ? list : const [];
+        _upcomingMatchesData = next;
         _upcomingError = false;
       });
     } catch (error) {
@@ -109,9 +124,15 @@ class _MatchesTabViewState extends State<MatchesTabView> {
     try {
       final response = await ApiService().fetchRecentMatches();
       if (!mounted) return;
-      final list = response['data'];
+      final rawList = response['data'];
+      final next = rawList is List ? rawList : const [];
+      if (_recentMatchesData != null &&
+          !_recentError &&
+          _listSignature(_recentMatchesData!) == _listSignature(next)) {
+        return;
+      }
       setState(() {
-        _recentMatchesData = list is List ? list : const [];
+        _recentMatchesData = next;
         _recentError = false;
       });
     } catch (error) {

@@ -27,16 +27,39 @@ class OddsHistoryTab extends StatefulWidget {
 }
 
 class _OddsHistoryTabState extends State<OddsHistoryTab> {
-  static const _activeToggleColor = Color(0xFFD94426);
+  static const _activeToggleColor = AppColors.appPrimary;
   static const _backBg = Color(0xFFEBF2FE);
   static const _backFg = Color(0xFF1E64D8);
   static const _layBg = Color(0xFFFDECEC);
   static const _layFg = Color(0xFFDC4C3E);
   static const _positiveBg = Color(0xFFEAF7EF);
   static const _positiveFg = Color(0xFF1B8A4B);
+  static const int _pageSize = 20;
 
   bool _showSessionHistory = false;
   int _selectedInning = 0; // 0 = All Innings, 1..4 = specific inning
+  int _visibleCount = _pageSize;
+  List<_OddsEvent> _cachedEvents = const [];
+  List<int> _cachedInnings = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _rebuildCache();
+  }
+
+  @override
+  void didUpdateWidget(covariant OddsHistoryTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.oddsData, widget.oddsData)) {
+      _rebuildCache();
+    }
+  }
+
+  void _rebuildCache() {
+    _cachedEvents = _parseAllEvents(widget.oddsData);
+    _cachedInnings = _availableInnings(_cachedEvents);
+  }
 
   String _text(Map<String, dynamic>? source, String key, [String fallback = '']) {
     final value = source?[key]?.toString().trim() ?? '';
@@ -132,8 +155,8 @@ class _OddsHistoryTabState extends State<OddsHistoryTab> {
       );
     }
 
-    final allEvents = _parseAllEvents(widget.oddsData);
-    final innings = _availableInnings(allEvents);
+    final allEvents = _cachedEvents;
+    final innings = _cachedInnings;
     final activeInning =
         _selectedInning != 0 && innings.contains(_selectedInning)
         ? _selectedInning
@@ -151,6 +174,11 @@ class _OddsHistoryTabState extends State<OddsHistoryTab> {
               .where((e) => (e.minRate ?? 0) > 0 || (e.maxRate ?? 0) > 0)
               .toList();
 
+    final visibleLength = displayEvents.length < _visibleCount
+        ? displayEvents.length
+        : _visibleCount;
+    final hasMore = displayEvents.length > visibleLength;
+    final remaining = displayEvents.length - visibleLength;
     final latestEvent = allEvents.isNotEmpty ? allEvents.first : null;
 
     return RefreshIndicator(
@@ -166,7 +194,7 @@ class _OddsHistoryTabState extends State<OddsHistoryTab> {
                 AppSpacing.screenEdges,
                 AppSpacing.md,
                 AppSpacing.screenEdges,
-                AppSpacing.md,
+                0,
               ),
               sliver: SliverToBoxAdapter(
                 child: Column(
@@ -223,22 +251,59 @@ class _OddsHistoryTabState extends State<OddsHistoryTab> {
                   AppSpacing.listBottom,
                 ),
                 sliver: SliverList.builder(
-                  itemCount: displayEvents.length,
+                  itemCount: visibleLength + (hasMore ? 1 : 0),
                   itemBuilder: (context, index) {
+                    if (index == visibleLength) {
+                      return _buildLoadMoreFooter(remaining);
+                    }
                     final event = displayEvents[index];
                     final previous = index + 1 < displayEvents.length
                         ? displayEvents[index + 1]
                         : null;
-                    final isLast = index == displayEvents.length - 1;
+                    final isLast = !hasMore && index == visibleLength - 1;
                     return _buildTimelineItem(
                       event: event,
                       previous: previous,
+                      isFirst: index == 0,
                       isLast: isLast,
                     );
                   },
                 ),
               ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLoadMoreFooter(int remaining) {
+    final nextBatch = remaining >= _pageSize ? _pageSize : remaining;
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(
+          left: BorderSide(color: Color(0xFFEBECEE)),
+          right: BorderSide(color: Color(0xFFEBECEE)),
+          bottom: BorderSide(color: Color(0xFFEBECEE)),
+        ),
+        borderRadius: BorderRadius.vertical(
+          bottom: Radius.circular(AppSpacing.radiusLG),
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 14),
+      child: OutlinedButton(
+        onPressed: () => setState(() => _visibleCount += _pageSize),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.appPrimary,
+          side: const BorderSide(color: AppColors.appPrimary),
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppSpacing.radiusMD),
+          ),
+        ),
+        child: Text(
+          'View $nextBatch more',
+          style: AppTypography.button,
         ),
       ),
     );
@@ -251,7 +316,10 @@ class _OddsHistoryTabState extends State<OddsHistoryTab> {
           child: _togglePill(
             label: 'ODDS HISTORY',
             selected: !_showSessionHistory,
-            onTap: () => setState(() => _showSessionHistory = false),
+            onTap: () => setState(() {
+              _showSessionHistory = false;
+              _visibleCount = _pageSize;
+            }),
           ),
         ),
         const SizedBox(width: AppSpacing.sm),
@@ -259,7 +327,10 @@ class _OddsHistoryTabState extends State<OddsHistoryTab> {
           child: _togglePill(
             label: 'SESSION HISTORY',
             selected: _showSessionHistory,
-            onTap: () => setState(() => _showSessionHistory = true),
+            onTap: () => setState(() {
+              _showSessionHistory = true;
+              _visibleCount = _pageSize;
+            }),
           ),
         ),
       ],
@@ -354,15 +425,8 @@ class _OddsHistoryTabState extends State<OddsHistoryTab> {
                   ),
                 ),
               ),
-              Container(
-                width: 6,
-                height: 6,
-                decoration: const BoxDecoration(
-                  color: _layFg,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 5),
+              const _BlinkingSensorIcon(color: _layFg, size: 14),
+              const SizedBox(width: 4),
               const Text(
                 'Live Exchange Feed',
                 style: TextStyle(
@@ -377,8 +441,10 @@ class _OddsHistoryTabState extends State<OddsHistoryTab> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: const Color(0xFFFFF5F5),
-              border: Border.all(color: const Color(0xFFFCE4E4)),
+              color: AppColors.appPrimary.withValues(alpha: 0.1),
+              border: Border.all(
+                color: AppColors.appPrimary.withValues(alpha: 0.25),
+              ),
               borderRadius: BorderRadius.circular(AppSpacing.radiusMD),
             ),
             child: Row(
@@ -692,14 +758,20 @@ class _OddsHistoryTabState extends State<OddsHistoryTab> {
                 _inningChip(
                   label: 'All Innings',
                   selected: activeInning == 0,
-                  onTap: () => setState(() => _selectedInning = 0),
+                  onTap: () => setState(() {
+                    _selectedInning = 0;
+                    _visibleCount = _pageSize;
+                  }),
                 ),
                 for (final inn in innings) ...[
                   const SizedBox(width: AppSpacing.sm),
                   _inningChip(
                     label: _ordinalInning(inn),
                     selected: activeInning == inn,
-                    onTap: () => setState(() => _selectedInning = inn),
+                    onTap: () => setState(() {
+                      _selectedInning = inn;
+                      _visibleCount = _pageSize;
+                    }),
                   ),
                 ],
               ],
@@ -720,10 +792,10 @@ class _OddsHistoryTabState extends State<OddsHistoryTab> {
     child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
       decoration: BoxDecoration(
-        color: selected ? const Color(0xFF1A1A1A) : Colors.white,
+        color: selected ? AppColors.appPrimary : Colors.white,
         borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
         border: Border.all(
-          color: selected ? const Color(0xFF1A1A1A) : const Color(0xFFE5E7EB),
+          color: selected ? AppColors.appPrimary : const Color(0xFFE5E7EB),
         ),
       ),
       child: Text(
@@ -740,6 +812,7 @@ class _OddsHistoryTabState extends State<OddsHistoryTab> {
   Widget _buildTimelineItem({
     required _OddsEvent event,
     required _OddsEvent? previous,
+    required bool isFirst,
     required bool isLast,
   }) {
     final double? delta;
@@ -755,9 +828,6 @@ class _OddsHistoryTabState extends State<OddsHistoryTab> {
           ? event.minRate! - previous.minRate!
           : null;
     }
-    final dotColor = (delta != null && delta < 0)
-        ? _layFg
-        : (_showSessionHistory ? _positiveFg : _layFg);
     final scoreDisplay = event.score.replaceAll('-', '/');
     final favLabel = _formatFavTeam(event.favTeam);
 
@@ -777,7 +847,7 @@ class _OddsHistoryTabState extends State<OddsHistoryTab> {
               )
             : BorderRadius.zero,
       ),
-      padding: EdgeInsets.fromLTRB(12, 4, 12, isLast ? 14 : 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
       child: IntrinsicHeight(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -785,7 +855,7 @@ class _OddsHistoryTabState extends State<OddsHistoryTab> {
             SizedBox(
               width: 56,
               child: Padding(
-                padding: const EdgeInsets.only(top: 10),
+                padding: const EdgeInsets.only(top: 14),
                 child: Text(
                   event.time,
                   style: const TextStyle(
@@ -799,13 +869,28 @@ class _OddsHistoryTabState extends State<OddsHistoryTab> {
               width: 18,
               child: Column(
                 children: [
-                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 16,
+                    child: isFirst
+                        ? null
+                        : Container(
+                            width: 1.5,
+                            color: const Color(0xFFE5E7EB),
+                          ),
+                  ),
                   Container(
-                    width: 7,
-                    height: 7,
+                    width: 8,
+                    height: 8,
                     decoration: BoxDecoration(
-                      color: dotColor,
+                      color: AppColors.appPrimary,
                       shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.appPrimary.withValues(alpha: 0.35),
+                          blurRadius: 6,
+                          spreadRadius: 1.5,
+                        ),
+                      ],
                     ),
                   ),
                   if (!isLast)
@@ -821,6 +906,7 @@ class _OddsHistoryTabState extends State<OddsHistoryTab> {
             const SizedBox(width: 6),
             Expanded(
               child: Container(
+                margin: EdgeInsets.only(top: 4, bottom: isLast ? 14 : 8),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: const Color(0xFFF9FAFB),
@@ -1126,6 +1212,47 @@ class _OddsEvent {
       sMin: intVal(json['s_min']),
       sMax: intVal(json['s_max']),
       time: str(json['time']),
+    );
+  }
+}
+
+class _BlinkingSensorIcon extends StatefulWidget {
+  final Color color;
+  final double size;
+
+  const _BlinkingSensorIcon({required this.color, required this.size});
+
+  @override
+  State<_BlinkingSensorIcon> createState() => _BlinkingSensorIconState();
+}
+
+class _BlinkingSensorIconState extends State<_BlinkingSensorIcon>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 850),
+  )..repeat(reverse: true);
+
+  late final Animation<double> _opacity = Tween<double>(
+    begin: 0.35,
+    end: 1.0,
+  ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _opacity,
+      child: Icon(
+        Icons.sensors,
+        color: widget.color,
+        size: widget.size,
+      ),
     );
   }
 }

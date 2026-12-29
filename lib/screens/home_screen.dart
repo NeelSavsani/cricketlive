@@ -110,15 +110,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     try {
       final news = await ApiService().fetchNews();
       if (!mounted) return;
+      final unchanged =
+          !_newsError &&
+          _news.length == news.length &&
+          (_news.isEmpty ||
+              (_news.first.title == news.first.title &&
+                  _news.first.pubDate == news.first.pubDate &&
+                  _news.last.title == news.last.title));
+      if (unchanged) return;
       setState(() {
         _news = news;
         _newsError = false;
       });
     } catch (error) {
       if (!mounted) return;
-      setState(() {
-        _newsError = true;
-      });
+      if (_news.isEmpty && !_newsError) {
+        setState(() {
+          _newsError = true;
+        });
+      }
       debugPrint('Unable to refresh news: $error');
     } finally {
       _newsRefreshing = false;

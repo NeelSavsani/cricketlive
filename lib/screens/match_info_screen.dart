@@ -56,6 +56,8 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
   bool _commentaryError = false;
   bool _commentaryRequested = false;
   String? _selectedCommentaryInning;
+  static const int _commentaryPageSize = 5;
+  int _visibleCommentaryOvers = _commentaryPageSize;
   Map<String, dynamic>? _scorecardData;
   bool _scorecardLoading = false;
   bool _scorecardError = false;
@@ -190,24 +192,29 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
 
   Future<void> _loadLiveMatch() async {
     if (_liveLoading || !mounted) return;
-    setState(() {
-      _liveLoading = true;
-      _liveError = false;
-    });
+    _liveLoading = true;
+    if (_liveData == null) {
+      setState(() {
+        _liveError = false;
+      });
+    }
     try {
       final data = await ApiService().fetchLiveMatch(widget.matchId);
       if (!mounted) return;
       setState(() {
         _liveData = data;
+        _liveError = false;
         _liveLoading = false;
       });
       _handleLiveSpeech(data);
     } catch (error) {
       if (!mounted) return;
-      setState(() {
-        _liveLoading = false;
-        _liveError = true;
-      });
+      _liveLoading = false;
+      if (_liveData == null) {
+        setState(() {
+          _liveError = true;
+        });
+      }
       debugPrint('Unable to load live match: $error');
     }
   }
@@ -3749,6 +3756,15 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
         ),
       );
     } else {
+      final visibleCount = overs.length < _visibleCommentaryOvers
+          ? overs.length
+          : _visibleCommentaryOvers;
+      final hasMore = overs.length > visibleCount;
+      final remaining = overs.length - visibleCount;
+      final nextBatch = remaining >= _commentaryPageSize
+          ? _commentaryPageSize
+          : remaining;
+
       body = RefreshIndicator(
         color: AppColors.appPrimary,
         onRefresh: () => _loadCommentary(force: true),
@@ -3761,8 +3777,33 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
               AppSpacing.screenEdges,
               AppSpacing.listBottom,
             ),
-            itemCount: overs.length,
+            itemCount: visibleCount + (hasMore ? 1 : 0),
             itemBuilder: (context, index) {
+              if (index == visibleCount) {
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: OutlinedButton(
+                    onPressed: () => setState(
+                      () => _visibleCommentaryOvers += _commentaryPageSize,
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: AppColors.appPrimary,
+                      side: const BorderSide(color: AppColors.appPrimary),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(
+                          AppSpacing.radiusMD,
+                        ),
+                      ),
+                    ),
+                    child: Text(
+                      'View $nextBatch more',
+                      style: AppTypography.button,
+                    ),
+                  ),
+                );
+              }
               final over = overs[index];
               final useLiveSummary =
                   isViewingLatestInning &&
@@ -3803,8 +3844,10 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                       _commentaryInningTab(
                         label: _inningTabLabel(key),
                         selected: key == activeInning,
-                        onTap: () =>
-                            setState(() => _selectedCommentaryInning = key),
+                        onTap: () => setState(() {
+                          _selectedCommentaryInning = key;
+                          _visibleCommentaryOvers = _commentaryPageSize;
+                        }),
                       ),
                   ],
                 ),
