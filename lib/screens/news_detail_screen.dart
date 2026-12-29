@@ -81,7 +81,7 @@ class NewsDetailScreen extends StatelessWidget {
                             padding: const EdgeInsets.only(
                               bottom: AppSpacing.md,
                             ),
-                            child: Text(paragraph, style: AppTypography.body),
+                            child: Text(paragraph, textAlign: TextAlign.justify, style: AppTypography.body),
                           ),
                       ],
                     ),

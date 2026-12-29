@@ -49,7 +49,7 @@ class AppTypography {
 
   // Standard body copy
   static const TextStyle body = TextStyle(
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: FontWeight.w400,
     color: AppColors.primary,
     height: 1.5,

@@ -166,6 +166,19 @@ class ApiService {
     );
   }
 
+  Future<Map<String, dynamic>> fetchPlayerInfo(String playerId) async {
+    final body = _jsonObject(
+      await _client.fetchPlayerInfo(_apiKey, _host, playerId),
+    );
+    if (body['status'] != true) {
+      throw Exception(body['msg'] ?? 'Failed to load player profile');
+    }
+    final data = body['data'];
+    if (data is Map<String, dynamic>) return data;
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return <String, dynamic>{};
+  }
+
   Future<dynamic> _fetchSquadData(
     Future<dynamic> Function() request,
     String errorMessage,

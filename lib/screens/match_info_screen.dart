@@ -12,6 +12,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../widgets/odds_history_tab.dart';
+import 'player_info_screen.dart';
 
 class MatchInfoScreen extends StatefulWidget {
   final String matchId;
@@ -2556,6 +2557,68 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     return false;
   }
 
+  String _extractPlayerId(Map<String, dynamic> player) {
+    for (final key in const ['player_id', 'playerId', 'pid', 'id']) {
+      final value = player[key]?.toString().trim() ?? '';
+      if (value.isNotEmpty && value != '0') return value;
+    }
+    return '';
+  }
+
+  void _openPlayerInfo(Map<String, dynamic> player) {
+    final playerId = _extractPlayerId(player);
+    if (playerId.isEmpty) return;
+
+    String firstNonEmpty(List<String> keys) {
+      for (final key in keys) {
+        final text = player[key]?.toString().trim() ?? '';
+        if (text.isNotEmpty) return text;
+      }
+      return '';
+    }
+
+    final initialName = firstNonEmpty(const [
+      'player_name',
+      'player_full_name',
+      'full_name',
+      'fullName',
+      'name',
+      'short_name',
+      'shortName',
+    ]);
+    final initialRole = firstNonEmpty(const [
+      'player_role',
+      'play_role',
+      'playing_role',
+      'playingRole',
+      'role',
+      'role_name',
+      'type',
+    ]);
+    final initialImage = firstNonEmpty(const [
+      'player_img',
+      'player_image',
+      'player_image_url',
+      'playerImage',
+      'image_url',
+      'imageUrl',
+      'image',
+      'img',
+      'photo',
+    ]);
+
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => PlayerInfoScreen(
+          playerId: playerId,
+          initialName: initialName,
+          initialRole: initialRole,
+          initialImage: initialImage,
+        ),
+      ),
+    );
+  }
+
   Widget _livePlayerCard(
     Map<String, dynamic> player, {
     required bool bowler,
@@ -2564,6 +2627,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
   }) {
     final rawName = (player['name'] ?? '').toString().trim();
     final isEmptySlot = rawName.isEmpty || rawName == '–' || rawName == '-';
+    final playerId = isEmptySlot ? '' : _extractPlayerId(player);
     final name = isEmptySlot ? '-' : rawName;
     final highlight = !bowler && !isEmptySlot && isOnStrike;
     final imageUrl = (player['img'] ?? '').toString().trim();
@@ -2585,7 +2649,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     final maidens = (player['maiden'] ?? player['maidens'] ?? '0').toString();
     final econ = (player['economy'] ?? player['econ'] ?? '0').toString();
 
-    return Stack(
+    final card = Stack(
       clipBehavior: Clip.none,
       alignment: Alignment.topCenter,
       children: [
@@ -2711,6 +2775,12 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
           ),
         ),
       ],
+    );
+    if (playerId.isEmpty) return card;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _openPlayerInfo(player),
+      child: card,
     );
   }
 
@@ -3357,8 +3427,9 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     final outBy = (batter['out_by'] ?? '').toString().trim();
     final isNotOut =
         outBy.toLowerCase() == 'not out' || outBy.toLowerCase() == 'batting';
+    final playerId = _extractPlayerId(batter);
 
-    return Padding(
+    final row = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3399,6 +3470,11 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
         ],
       ),
     );
+    if (playerId.isEmpty) return row;
+    return InkWell(
+      onTap: () => _openPlayerInfo(batter),
+      child: row,
+    );
   }
 
   Widget _scorecardBowlerRow(Map<String, dynamic> bowler) {
@@ -3408,8 +3484,9 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     final run = (bowler['run'] ?? '0').toString().trim();
     final wicket = (bowler['wicket'] ?? '0').toString().trim();
     final econ = (bowler['economy'] ?? '0').toString().trim();
+    final playerId = _extractPlayerId(bowler);
 
-    return Padding(
+    final row = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       child: Row(
         children: [
@@ -3432,6 +3509,11 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
           _ScorecardStatValue(econ, width: 52),
         ],
       ),
+    );
+    if (playerId.isEmpty) return row;
+    return InkWell(
+      onTap: () => _openPlayerInfo(bowler),
+      child: row,
     );
   }
 
@@ -5195,7 +5277,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
           : null,
       child: imageUrl.isEmpty ? const SizedBox.shrink() : null,
     );
-    return Padding(
+    final cell = Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screenEdges),
       child: Row(
         children: imageFirst
@@ -5210,6 +5292,12 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                 avatar,
               ],
       ),
+    );
+    final playerId = _extractPlayerId(player);
+    if (playerId.isEmpty) return cell;
+    return InkWell(
+      onTap: () => _openPlayerInfo(player),
+      child: cell,
     );
   }
 

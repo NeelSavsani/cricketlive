@@ -104,4 +104,12 @@ abstract class CricketApi {
     @Header('Host') String host,
     @Field('match_id') String matchId,
   );
+
+  @POST('playerInfo/{key}')
+  @FormUrlEncoded()
+  Future<dynamic> fetchPlayerInfo(
+    @Path('key') String key,
+    @Header('Host') String host,
+    @Field('player_id') String playerId,
+  );
 }
