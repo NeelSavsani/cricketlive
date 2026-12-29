@@ -15,6 +15,7 @@ class MatchesTabView extends StatefulWidget {
   final List allMatches;
   final bool isLoading;
   final bool hasError;
+  final bool isActive;
   final Future<void> Function() onRefresh;
 
   const MatchesTabView({
@@ -23,6 +24,7 @@ class MatchesTabView extends StatefulWidget {
     required this.allMatches,
     required this.isLoading,
     required this.hasError,
+    this.isActive = true,
     required this.onRefresh,
   });
 
@@ -57,6 +59,9 @@ class _MatchesTabViewState extends State<MatchesTabView> {
     _ensureRefreshTimers();
   }
 
+  bool get _isRouteActive =>
+      mounted && widget.isActive && (ModalRoute.of(context)?.isCurrent ?? true);
+
   void _ensureRefreshTimers() {
     if (_upcomingMatchesData == null && !_upcomingLoading) {
       _loadUpcomingMatches();
@@ -64,13 +69,18 @@ class _MatchesTabViewState extends State<MatchesTabView> {
     if (_recentMatchesData == null && !_recentLoading) {
       _loadRecentMatches();
     }
+    // Large static lists (200-500 matches, ~380KB): poll every 30s so scrolling stays silky-smooth.
     _upcomingTimer ??= Timer.periodic(
-      ApiService.autoRefreshInterval,
-      (_) => _loadUpcomingMatches(),
+      const Duration(seconds: 30),
+      (_) {
+        if (_isRouteActive) _loadUpcomingMatches();
+      },
     );
     _recentTimer ??= Timer.periodic(
-      ApiService.autoRefreshInterval,
-      (_) => _loadRecentMatches(),
+      const Duration(seconds: 30),
+      (_) {
+        if (_isRouteActive) _loadRecentMatches();
+      },
     );
   }
 

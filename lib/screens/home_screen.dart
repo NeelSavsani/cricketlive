@@ -47,25 +47,38 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _newsRefreshing = false;
   bool _refreshing = false;
   bool _showingExitDialog = false;
+  bool _matchesTabMounted = false;
+  String? _lastMatchesSignature;
+  String? _lastLiveMatchesSignature;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _loadInitialData();
+    // News changes infrequently; refresh every 30s to avoid blocking the UI thread.
     _newsTimer = Timer.periodic(
-      ApiService.autoRefreshInterval,
-      (_) => refreshNews(),
+      const Duration(seconds: 30),
+      (_) {
+        if (_isRouteActive) refreshNews();
+      },
     );
     _refreshTimer = Timer.periodic(
       ApiService.autoRefreshInterval,
-      (_) => refreshMatches(),
+      (_) {
+        if (_isRouteActive) refreshMatches();
+      },
     );
     _liveMatchesTimer = Timer.periodic(
       ApiService.autoRefreshInterval,
-      (_) => refreshLiveMatches(),
+      (_) {
+        if (_isRouteActive) refreshLiveMatches();
+      },
     );
   }
+
+  bool get _isRouteActive =>
+      mounted && (ModalRoute.of(context)?.isCurrent ?? true);
 
   Future<void> _loadInitialData() async {
     await Future.wait([refreshMatches(), refreshLiveMatches(), refreshNews()]);
@@ -83,12 +96,51 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return request;
   }
 
+  String _matchListSignature(Map<String, dynamic> payload) {
+    final list = payload['data'];
+    if (list is! List || list.isEmpty) return '0';
+    final buf = StringBuffer('${list.length}');
+    for (final item in list) {
+      if (item is Map) {
+        buf
+          ..write('|')
+          ..write(item['match_id'])
+          ..write(':')
+          ..write(item['match_status'])
+          ..write(':')
+          ..write(item['team_a_scores'])
+          ..write(':')
+          ..write(item['team_a_over'])
+          ..write(':')
+          ..write(item['team_b_scores'])
+          ..write(':')
+          ..write(item['team_b_over'])
+          ..write(':')
+          ..write(item['min_rate'])
+          ..write(':')
+          ..write(item['max_rate'])
+          ..write(':')
+          ..write(item['day_stumps'])
+          ..write(':')
+          ..write(item['need_run_ball'])
+          ..write(':')
+          ..write(item['trail_lead']);
+      }
+    }
+    return buf.toString();
+  }
+
   Future<void> refreshMatches() async {
     if (_refreshing || !mounted) return;
     _refreshing = true;
     try {
       final data = await _fetchMatches();
       if (!mounted) return;
+      final sig = _matchListSignature(data);
+      if (_matchesData != null && !_matchesError && sig == _lastMatchesSignature) {
+        return;
+      }
+      _lastMatchesSignature = sig;
       setState(() {
         _matchesData = data;
         _matchesError = false;
@@ -141,6 +193,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     try {
       final data = await ApiService().fetchLiveMatches();
       if (!mounted) return;
+      final sig = _matchListSignature(data);
+      if (_liveMatchesData != null &&
+          !_liveMatchesError &&
+          sig == _lastLiveMatchesSignature) {
+        return;
+      }
+      _lastLiveMatchesSignature = sig;
       setState(() {
         _liveMatchesData = data;
         _liveMatchesError = false;
@@ -227,54 +286,67 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
           bottomNavigationBar: BottomMenu(
             currentIndex: _selectedDestination,
-            onTap: (index) => setState(() => _selectedDestination = index),
+            onTap: (index) => setState(() {
+              _selectedDestination = index;
+              if (index == 1) _matchesTabMounted = true;
+            }),
           ),
-          body: _selectedDestination == 1
-              ? MatchesTabView(
-                  liveMatches: _allLiveMatchList,
-                  allMatches: _matchesData?['data'] is List
-                      ? _matchesData!['data'] as List
-                      : const [],
-                  isLoading: _initialLoading,
-                  hasError: _liveMatchesError && _matchesError,
-                  onRefresh: () async {
-                    await Future.wait([
-                      refreshLiveMatches(),
-                      refreshMatches(),
-                    ]);
-                  },
-                )
-              : _selectedDestination != 0
-              ? Padding(
-                  padding: AppSpacing.screenPadding,
-                  child: Center(
-                    child: Text(BottomMenu.labels[_selectedDestination]),
-                  ),
-                )
-              : _initialLoading
-              ? const Center(
-                  child: CircularProgressIndicator(
-                    color: AppColors.appPrimary,
-                  ),
-                )
-              : Column(
-                  children: [
-                    AppTabHeader(
-                      tabs: [
-                        const Tab(text: 'FEATURED'),
-                        Tab(text: 'LIVE(${_liveMatches.length})'),
+          body: IndexedStack(
+            index: _selectedDestination == 0
+                ? 0
+                : _selectedDestination == 1
+                ? 1
+                : 2,
+            children: [
+              _initialLoading
+                  ? const Center(
+                      child: CircularProgressIndicator(
+                        color: AppColors.appPrimary,
+                      ),
+                    )
+                  : Column(
+                      children: [
+                        AppTabHeader(
+                          tabs: [
+                            const Tab(text: 'FEATURED'),
+                            Tab(text: 'LIVE(${_liveMatches.length})'),
+                          ],
+                        ),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.cardGap / 2,
+                            ),
+                            child: _buildMatchTabs(),
+                          ),
+                        ),
                       ],
                     ),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.cardGap / 2,
-                        ),
-                        child: _buildMatchTabs(),
-                      ),
-                    ),
-                  ],
+              _matchesTabMounted
+                  ? MatchesTabView(
+                      isActive: _selectedDestination == 1,
+                      liveMatches: _allLiveMatchList,
+                      allMatches: _matchesData?['data'] is List
+                          ? _matchesData!['data'] as List
+                          : const [],
+                      isLoading: _initialLoading,
+                      hasError: _liveMatchesError && _matchesError,
+                      onRefresh: () async {
+                        await Future.wait([
+                          refreshLiveMatches(),
+                          refreshMatches(),
+                        ]);
+                      },
+                    )
+                  : const SizedBox.shrink(),
+              Padding(
+                padding: AppSpacing.screenPadding,
+                child: Center(
+                  child: Text(BottomMenu.labels[_selectedDestination]),
                 ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1549,7 +1621,9 @@ class MatchCard extends StatelessWidget {
       ),
       child: CircleAvatar(
         backgroundColor: Colors.white,
-        backgroundImage: imageUrl.isEmpty ? null : NetworkImage(imageUrl),
+        backgroundImage: imageUrl.isEmpty
+            ? null
+            : ResizeImage(NetworkImage(imageUrl), width: 132, height: 132),
         child: imageUrl.isEmpty
             ? const Icon(Icons.sports_cricket, size: 18, color: Colors.grey)
             : null,
@@ -1670,6 +1744,8 @@ class MatchCard extends StatelessWidget {
                   ? Image.network(
                       imageUrl,
                       fit: BoxFit.contain,
+                      cacheWidth: 96,
+                      cacheHeight: 96,
                       errorBuilder: (context, error, stackTrace) => const Icon(
                         Icons.sports_cricket,
                         size: 19,
@@ -1761,12 +1837,14 @@ class _LiveStatusBadgeState extends State<LiveStatusBadge>
         : Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              FadeTransition(
-                opacity: _fade,
-                child: const Icon(
-                  Icons.sensors,
-                  color: AppColors.result,
-                  size: 16,
+              RepaintBoundary(
+                child: FadeTransition(
+                  opacity: _fade,
+                  child: const Icon(
+                    Icons.sensors,
+                    color: AppColors.result,
+                    size: 16,
+                  ),
                 ),
               ),
               const SizedBox(width: 2),

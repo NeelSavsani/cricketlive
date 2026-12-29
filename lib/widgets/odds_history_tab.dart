@@ -848,197 +848,195 @@ class _OddsHistoryTabState extends State<OddsHistoryTab> {
             : BorderRadius.zero,
       ),
       padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              width: 56,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 14),
-                child: Text(
-                  event.time,
-                  style: const TextStyle(
-                    fontSize: 10.5,
-                    color: AppColors.secondary,
+      child: Stack(
+        children: [
+          // Continuous timeline rail spanning full row height in one layout pass.
+          Positioned(
+            left: 56 + 8.25,
+            top: isFirst ? 16 : 0,
+            bottom: isLast ? null : 0,
+            height: isLast ? 4 : null,
+            child: Container(
+              width: 1.5,
+              color: const Color(0xFFE5E7EB),
+            ),
+          ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 56,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 14),
+                  child: Text(
+                    event.time,
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      color: AppColors.secondary,
+                    ),
                   ),
                 ),
               ),
-            ),
-            SizedBox(
-              width: 18,
-              child: Column(
-                children: [
-                  SizedBox(
-                    height: 16,
-                    child: isFirst
-                        ? null
-                        : Container(
-                            width: 1.5,
-                            color: const Color(0xFFE5E7EB),
+              SizedBox(
+                width: 18,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Center(
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: AppColors.appPrimary,
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.appPrimary.withValues(alpha: 0.35),
+                            blurRadius: 6,
+                            spreadRadius: 1.5,
                           ),
-                  ),
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: AppColors.appPrimary,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.appPrimary.withValues(alpha: 0.35),
-                          blurRadius: 6,
-                          spreadRadius: 1.5,
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (!isLast)
-                    Expanded(
-                      child: Container(
-                        width: 1.5,
-                        color: const Color(0xFFE5E7EB),
+                        ],
                       ),
                     ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Container(
-                margin: EdgeInsets.only(top: 4, bottom: isLast ? 14 : 8),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF9FAFB),
-                  border: Border.all(color: const Color(0xFFECEEF1)),
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusLG),
+                  ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        _eventBallBadge(event.runs),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFEEEFF2),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            _ordinalInning(event.inning),
-                            style: const TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w500,
-                              color: Color(0xFF5F6368),
-                            ),
-                          ),
-                        ),
-                        const Spacer(),
-                        if (favLabel.isNotEmpty)
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Container(
+                  margin: EdgeInsets.only(top: 4, bottom: isLast ? 14 : 8),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF9FAFB),
+                    border: Border.all(color: const Color(0xFFECEEF1)),
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusLG),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          _eventBallBadge(event.runs),
+                          const SizedBox(width: 8),
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 8,
                               vertical: 3,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFFFF0ED),
-                              borderRadius: BorderRadius.circular(6),
+                              color: const Color(0xFFEEEFF2),
+                              borderRadius: BorderRadius.circular(10),
                             ),
                             child: Text(
-                              favLabel,
+                              _ordinalInning(event.inning),
                               style: const TextStyle(
                                 fontSize: 10.5,
-                                fontWeight: FontWeight.w600,
-                                color: _layFg,
+                                fontWeight: FontWeight.w500,
+                                color: Color(0xFF5F6368),
                               ),
                             ),
                           ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text.rich(
-                      TextSpan(
-                        text: scoreDisplay.isEmpty ? '–' : scoreDisplay,
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.primary,
-                        ),
-                        children: [
-                          TextSpan(
-                            text: ' · ${event.oversText} ov',
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w400,
-                              color: AppColors.secondary,
+                          const Spacer(),
+                          if (favLabel.isNotEmpty)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFFF0ED),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                favLabel,
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: _layFg,
+                                ),
+                              ),
                             ),
-                          ),
                         ],
                       ),
-                    ),
-                    const SizedBox(height: 10),
-                    if (_showSessionHistory)
-                      Row(
-                        children: [
-                          Text(
-                            'Over ${event.sOvr}',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppColors.secondary,
+                      const SizedBox(height: 8),
+                      Text.rich(
+                        TextSpan(
+                          text: scoreDisplay.isEmpty ? '–' : scoreDisplay,
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primary,
+                          ),
+                          children: [
+                            TextSpan(
+                              text: ' · ${event.oversText} ov',
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w400,
+                                color: AppColors.secondary,
+                              ),
                             ),
-                          ),
-                          const Spacer(),
-                          _miniRateChip(
-                            'YES',
-                            event.sMin.toString(),
-                            bg: _backBg,
-                            fg: _backFg,
-                          ),
-                          const SizedBox(width: 6),
-                          _miniRateChip(
-                            'NO',
-                            event.sMax.toString(),
-                            bg: _layBg,
-                            fg: _layFg,
-                          ),
-                          if (delta != null && delta != 0) ...[
-                            const SizedBox(width: 6),
-                            _deltaChip(delta, showArrow: false),
                           ],
-                        ],
-                      )
-                    else
-                      Row(
-                        children: [
-                          _miniRateChip(
-                            'BACK',
-                            _formatRate(event.minRate),
-                            bg: _backBg,
-                            fg: _backFg,
-                          ),
-                          const SizedBox(width: 6),
-                          _miniRateChip(
-                            'LAY',
-                            _formatRate(event.maxRate),
-                            bg: _layBg,
-                            fg: _layFg,
-                          ),
-                          const Spacer(),
-                          if (delta != null && delta.abs() >= 0.005)
-                            _deltaChip(delta, showArrow: true),
-                        ],
+                        ),
                       ),
-                  ],
+                      const SizedBox(height: 10),
+                      if (_showSessionHistory)
+                        Row(
+                          children: [
+                            Text(
+                              'Over ${event.sOvr}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.secondary,
+                              ),
+                            ),
+                            const Spacer(),
+                            _miniRateChip(
+                              'YES',
+                              event.sMin.toString(),
+                              bg: _backBg,
+                              fg: _backFg,
+                            ),
+                            const SizedBox(width: 6),
+                            _miniRateChip(
+                              'NO',
+                              event.sMax.toString(),
+                              bg: _layBg,
+                              fg: _layFg,
+                            ),
+                            if (delta != null && delta != 0) ...[
+                              const SizedBox(width: 6),
+                              _deltaChip(delta, showArrow: false),
+                            ],
+                          ],
+                        )
+                      else
+                        Row(
+                          children: [
+                            _miniRateChip(
+                              'BACK',
+                              _formatRate(event.minRate),
+                              bg: _backBg,
+                              fg: _backFg,
+                            ),
+                            const SizedBox(width: 6),
+                            _miniRateChip(
+                              'LAY',
+                              _formatRate(event.maxRate),
+                              bg: _layBg,
+                              fg: _layFg,
+                            ),
+                            const Spacer(),
+                            if (delta != null && delta.abs() >= 0.005)
+                              _deltaChip(delta, showArrow: true),
+                          ],
+                        ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -1246,12 +1244,14 @@ class _BlinkingSensorIconState extends State<_BlinkingSensorIcon>
 
   @override
   Widget build(BuildContext context) {
-    return FadeTransition(
-      opacity: _opacity,
-      child: Icon(
-        Icons.sensors,
-        color: widget.color,
-        size: widget.size,
+    return RepaintBoundary(
+      child: FadeTransition(
+        opacity: _opacity,
+        child: Icon(
+          Icons.sensors,
+          color: widget.color,
+          size: widget.size,
+        ),
       ),
     );
   }

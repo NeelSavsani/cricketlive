@@ -6,6 +6,9 @@ import 'theme/app_typography.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // Cap decoded image memory while keeping enough capacity for smooth scrolling.
+  PaintingBinding.instance.imageCache.maximumSize = 200;
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 80 << 20;
   runApp(const MyApp());
 }
 

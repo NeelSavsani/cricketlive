@@ -181,13 +181,43 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     }
   }
 
+  int _activeMatchTabIndex = 0;
+  String? _lastLiveSignature;
+  String? _lastScorecardSignature;
+  String? _lastCommentarySignature;
+  String? _lastOddsSignature;
+
+  bool get _isRouteActive =>
+      mounted && (ModalRoute.of(context)?.isCurrent ?? true);
+
   void _startLiveRefresh() {
     if (_liveRefreshTimer != null) return;
     _loadLiveMatch();
     _liveRefreshTimer = Timer.periodic(
       ApiService.autoRefreshInterval,
-      (_) => _loadLiveMatch(),
+      (_) {
+        // Keep LiveMatch fresh on LIVE, COMMENTARY (summary box), and ODDS HISTORY (live odds).
+        if (!_isRouteActive) return;
+        if (_activeMatchTabIndex == 1 ||
+            _activeMatchTabIndex == _commentaryTabIndex ||
+            _activeMatchTabIndex == _oddsHistoryTabIndex) {
+          _loadLiveMatch();
+        }
+      },
     );
+  }
+
+  String _liveDataSignature(Map<String, dynamic> data) {
+    final batsmen = data['batsman'];
+    final bowler = data['bolwer'] ?? data['bowler'];
+    return '${data['first_circle']}|${data['team_a_scores']}|${data['team_a_over']}'
+        '|${data['team_b_scores']}|${data['team_b_over']}'
+        '|${data['min_rate']}|${data['max_rate']}|${data['s_ovr']}'
+        '|${data['s_min']}|${data['s_max']}|${data['last36ball']}'
+        '|${data['curr_rate']}|${data['rr_rate']}|${data['target']}'
+        '|${data['need_run_ball']}|${data['test_day']}|${data['test_session']}'
+        '|${batsmen is List ? batsmen.toString() : ''}'
+        '|${bowler is Map ? bowler.toString() : ''}';
   }
 
   Future<void> _loadLiveMatch() async {
@@ -201,6 +231,12 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     try {
       final data = await ApiService().fetchLiveMatch(widget.matchId);
       if (!mounted) return;
+      final sig = _liveDataSignature(data);
+      if (_liveData != null && !_liveError && sig == _lastLiveSignature) {
+        _liveLoading = false;
+        return;
+      }
+      _lastLiveSignature = sig;
       setState(() {
         _liveData = data;
         _liveError = false;
@@ -1617,6 +1653,8 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                           ? Image.network(
                               imageUrl,
                               fit: BoxFit.cover,
+                              cacheWidth: 72,
+                              cacheHeight: 72,
                               errorBuilder: (context, error, stackTrace) =>
                                   const Icon(
                                     Icons.sports_cricket,
@@ -2014,6 +2052,8 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                         ? Image.network(
                             team.imageUrl,
                             fit: BoxFit.cover,
+                            cacheWidth: 84,
+                            cacheHeight: 84,
                             errorBuilder: (context, error, stackTrace) =>
                                 const Icon(
                                   Icons.sports_cricket,
@@ -2661,6 +2701,8 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                   ? Image.network(
                       imageUrl,
                       fit: BoxFit.cover,
+                      cacheWidth: 132,
+                      cacheHeight: 132,
                       errorBuilder: (context, error, stackTrace) =>
                           _avatarFallback(showInitials),
                     )
@@ -2738,8 +2780,25 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     if (!_isLive || _oddsHistoryRefreshTimer != null) return;
     _oddsHistoryRefreshTimer = Timer.periodic(
       ApiService.autoRefreshInterval,
-      (_) => _loadOddsHistory(force: true),
+      (_) {
+        if (_isRouteActive && _activeMatchTabIndex == _oddsHistoryTabIndex) {
+          _loadOddsHistory(force: true);
+        }
+      },
     );
+  }
+
+  String _oddsSignature(Map<String, dynamic> data) {
+    final keys = data.keys.toList();
+    if (keys.isEmpty) return '0';
+    final latestKey = keys.first;
+    final groupList = data[latestKey];
+    if (groupList is! List || groupList.isEmpty) return '${keys.length}|0';
+    final firstGroup = groupList.first;
+    final overs = firstGroup is Map ? firstGroup['overs'] : null;
+    final firstOdd = (overs is List && overs.isNotEmpty) ? overs.first : null;
+    final oddId = firstOdd is Map ? firstOdd['match_odd_id'] : '';
+    return '${keys.length}|${groupList.length}|$oddId';
   }
 
   Future<void> _loadOddsHistory({bool force = false}) async {
@@ -2755,6 +2814,14 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     try {
       final data = await ApiService().fetchOddsHistory(widget.matchId);
       if (!mounted) return;
+      final sig = _oddsSignature(data);
+      if (_oddsHistoryData != null &&
+          !_oddsHistoryError &&
+          sig == _lastOddsSignature) {
+        _oddsHistoryLoading = false;
+        return;
+      }
+      _lastOddsSignature = sig;
       setState(() {
         _oddsHistoryData = data;
         _oddsHistoryError = false;
@@ -2777,8 +2844,29 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     if (!_isLive || _scorecardRefreshTimer != null) return;
     _scorecardRefreshTimer = Timer.periodic(
       ApiService.autoRefreshInterval,
-      (_) => _loadScorecard(force: true),
+      (_) {
+        if (_isRouteActive && _activeMatchTabIndex == _scorecardTabIndex) {
+          _loadScorecard(force: true);
+        }
+      },
     );
+  }
+
+  String _scorecardSignature(Map<String, dynamic> data) {
+    final raw = data['scorecard'];
+    if (raw is! Map || raw.isEmpty) return '0';
+    final buf = StringBuffer('${raw.length}|${data['result']}');
+    raw.forEach((key, value) {
+      if (value is Map) {
+        final team = value['team'];
+        if (team is Map) {
+          buf.write('|$key:${team['score']}-${team['wicket']}(${team['over']})');
+        }
+        final bats = value['batsman'];
+        if (bats is List) buf.write(':b${bats.length}');
+      }
+    });
+    return buf.toString();
   }
 
   Future<void> _loadScorecard({bool force = false}) async {
@@ -2794,6 +2882,14 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     try {
       final data = await ApiService().fetchScorecard(widget.matchId);
       if (!mounted) return;
+      final sig = _scorecardSignature(data);
+      if (_scorecardData != null &&
+          !_scorecardError &&
+          sig == _lastScorecardSignature) {
+        _scorecardLoading = false;
+        return;
+      }
+      _lastScorecardSignature = sig;
       final rawScorecard = data['scorecard'];
       final keys = rawScorecard is Map
           ? (rawScorecard.keys.map((e) => e.toString()).toList()..sort(
@@ -3459,8 +3555,32 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     if (!_isLive || _commentaryRefreshTimer != null) return;
     _commentaryRefreshTimer = Timer.periodic(
       ApiService.autoRefreshInterval,
-      (_) => _loadCommentary(force: true),
+      (_) {
+        if (_isRouteActive && _activeMatchTabIndex == _commentaryTabIndex) {
+          _loadCommentary(force: true);
+        }
+      },
     );
+  }
+
+  String _commentarySignature(
+    Map<String, dynamic> data,
+    List<String> sortedInnings,
+  ) {
+    if (sortedInnings.isEmpty) return '0';
+    final latestKey = sortedInnings.last;
+    final latestInning = data[latestKey];
+    if (latestInning is! Map || latestInning.isEmpty) {
+      return '${sortedInnings.length}|0';
+    }
+    final latestOverKey = latestInning.keys.first;
+    final latestBalls = latestInning[latestOverKey];
+    final latestBall = (latestBalls is List && latestBalls.isNotEmpty)
+        ? latestBalls.first
+        : null;
+    final latestId = latestBall is Map ? latestBall['commentary_id'] : '';
+    final ballCount = latestBalls is List ? latestBalls.length : 0;
+    return '${sortedInnings.length}|${latestInning.length}|$latestOverKey|$ballCount|$latestId';
   }
 
   Future<void> _loadCommentary({bool force = false}) async {
@@ -3477,6 +3597,14 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
       final data = await ApiService().fetchCommentary(widget.matchId);
       if (!mounted) return;
       final sortedInnings = _sortedInningKeys(data);
+      final sig = _commentarySignature(data, sortedInnings);
+      if (_commentaryData != null &&
+          !_commentaryError &&
+          sig == _lastCommentarySignature) {
+        _commentaryLoading = false;
+        return;
+      }
+      _lastCommentarySignature = sig;
       final parsedCache = <String, List<_CommentaryOver>>{};
       for (final key in sortedInnings) {
         parsedCache[key] = _parseCommentaryOvers(
@@ -4030,119 +4158,116 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
         border: Border.all(color: const Color(0xFFF0F1F3)),
         borderRadius: BorderRadius.circular(8),
       ),
-      child: IntrinsicHeight(
-        child: Row(
-          children: [
-            Container(
-              constraints: const BoxConstraints(minWidth: 68),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFBECEC),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    summary.score.isEmpty ? '–' : summary.score,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF1A1A1A),
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    summary.teamShort,
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.secondary,
-                    ),
-                  ),
-                ],
-              ),
+      child: Row(
+        children: [
+          Container(
+            constraints: const BoxConstraints(minWidth: 68),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFBECEC),
+              borderRadius: BorderRadius.circular(6),
             ),
-            const SizedBox(width: 6),
-            for (var i = 0; i < 2; i++)
-              Expanded(
-                child: i < summary.batters.length
-                    ? Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 3),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              '${summary.batters[i].runs} (${summary.batters[i].balls})',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF1A1A1A),
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              summary.batters[i].name,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                color: AppColors.secondary,
-                                height: 1.15,
-                              ),
-                            ),
-                          ],
-                        ),
-                      )
-                    : const SizedBox.shrink(),
-              ),
-            if (summary.bowlerFigures.isNotEmpty) ...[
-              const VerticalDivider(
-                width: 12,
-                thickness: 1,
-                indent: 4,
-                endIndent: 4,
-                color: Color(0xFFE5E7EB),
-              ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          summary.bowlerFigures,
-                          maxLines: 1,
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF1A1A1A),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        bowlerShortName(summary.bowlerName),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          color: AppColors.secondary,
-                        ),
-                      ),
-                    ],
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  summary.score.isEmpty ? '–' : summary.score,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF1A1A1A),
                   ),
                 ),
+                const SizedBox(height: 2),
+                Text(
+                  summary.teamShort,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.secondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          for (var i = 0; i < 2; i++)
+            Expanded(
+              child: i < summary.batters.length
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            '${summary.batters[i].runs} (${summary.batters[i].balls})',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF1A1A1A),
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            summary.batters[i].name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: AppColors.secondary,
+                              height: 1.15,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          if (summary.bowlerFigures.isNotEmpty) ...[
+            Container(
+              width: 1,
+              height: 40,
+              margin: const EdgeInsets.symmetric(horizontal: 5),
+              color: const Color(0xFFE5E7EB),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        summary.bowlerFigures,
+                        maxLines: 1,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF1A1A1A),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      bowlerShortName(summary.bowlerName),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: AppColors.secondary,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ],
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -4787,6 +4912,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                 length: tabCount,
                 initialIndex: initialIndex,
                 child: _SquadTabWatcher(
+                  onTabIndexChanged: (index) => _activeMatchTabIndex = index,
                   liveTabIndex: _isLive ? 1 : null,
                   onLiveTabChanged: _onLiveTabVisibilityChanged,
                   squadTabIndex: _squadTabIndex,
@@ -4982,7 +5108,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
       radius: 17,
       backgroundColor: const Color(0xFFD6D6D6),
       backgroundImage: imageUrl.startsWith('http')
-          ? NetworkImage(imageUrl)
+          ? ResizeImage(NetworkImage(imageUrl), width: 102, height: 102)
           : null,
     );
   }
@@ -4991,21 +5117,28 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     Map<String, dynamic>? playerA,
     Map<String, dynamic>? playerB,
   ) {
-    return Container(
+    Widget wrapCell(Map<String, dynamic>? player, {required bool imageFirst}) {
+      if (player == null) return const SizedBox.expand();
+      return DecoratedBox(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(bottom: BorderSide(color: AppColors.border)),
+        ),
+        child: _playerCell(player, imageFirst: imageFirst),
+      );
+    }
+
+    return SizedBox(
       height: 60,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: AppColors.border)),
-      ),
       child: Row(
         children: [
-          Expanded(child: _playerCell(playerA, imageFirst: true)),
+          Expanded(child: wrapCell(playerA, imageFirst: true)),
           const VerticalDivider(
             width: 1,
             thickness: 1,
             color: AppColors.border,
           ),
-          Expanded(child: _playerCell(playerB, imageFirst: false)),
+          Expanded(child: wrapCell(playerB, imageFirst: false)),
         ],
       ),
     );
@@ -5058,7 +5191,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
       radius: 15,
       backgroundColor: const Color(0xFFD6D6D6),
       backgroundImage: imageUrl.startsWith('http')
-          ? NetworkImage(imageUrl)
+          ? ResizeImage(NetworkImage(imageUrl), width: 90, height: 90)
           : null,
       child: imageUrl.isEmpty ? const SizedBox.shrink() : null,
     );
@@ -5172,6 +5305,8 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
               : Image.network(
                   url,
                   fit: BoxFit.contain,
+                  cacheWidth: 168,
+                  cacheHeight: 168,
                   errorBuilder: (context, error, stackTrace) =>
                       const Center(child: Icon(Icons.sports_cricket)),
                 ),
@@ -5344,6 +5479,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
 }
 
 class _SquadTabWatcher extends StatefulWidget {
+  final ValueChanged<int>? onTabIndexChanged;
   final int? liveTabIndex;
   final ValueChanged<bool>? onLiveTabChanged;
   final int squadTabIndex;
@@ -5357,6 +5493,7 @@ class _SquadTabWatcher extends StatefulWidget {
   final Widget child;
 
   const _SquadTabWatcher({
+    this.onTabIndexChanged,
     this.liveTabIndex,
     this.onLiveTabChanged,
     required this.squadTabIndex,
@@ -5407,6 +5544,7 @@ class _SquadTabWatcherState extends State<_SquadTabWatcher> {
 
   void _handleTabChanged() {
     final index = _controller?.index;
+    if (index != null) widget.onTabIndexChanged?.call(index);
     final onLiveTab = widget.liveTabIndex != null && index == widget.liveTabIndex;
     widget.onLiveTabChanged?.call(onLiveTab);
     if (index == widget.squadTabIndex) {
@@ -5527,12 +5665,14 @@ class _LiveBannerIndicatorState extends State<_LiveBannerIndicator>
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        FadeTransition(
-          opacity: _opacity,
-          child: const Icon(
-            Icons.sensors,
-            color: Color(0xFFE53935),
-            size: 12,
+        RepaintBoundary(
+          child: FadeTransition(
+            opacity: _opacity,
+            child: const Icon(
+              Icons.sensors,
+              color: Color(0xFFE53935),
+              size: 12,
+            ),
           ),
         ),
         const SizedBox(width: 4),
@@ -5574,12 +5714,14 @@ class _RotatingBallIconState extends State<_RotatingBallIcon>
 
   @override
   Widget build(BuildContext context) {
-    return RotationTransition(
-      turns: _controller,
-      child: SvgPicture.asset(
-        'assets/icons/ball.svg',
-        width: widget.size,
-        height: widget.size,
+    return RepaintBoundary(
+      child: RotationTransition(
+        turns: _controller,
+        child: SvgPicture.asset(
+          'assets/icons/ball.svg',
+          width: widget.size,
+          height: widget.size,
+        ),
       ),
     );
   }
@@ -5643,16 +5785,18 @@ class _ConfettiOverlayState extends State<_ConfettiOverlay>
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        return CustomPaint(
-          painter: _ConfettiPainter(
-            particles: _particles,
-            progress: _controller.value,
-          ),
-        );
-      },
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, child) {
+          return CustomPaint(
+            painter: _ConfettiPainter(
+              particles: _particles,
+              progress: _controller.value,
+            ),
+          );
+        },
+      ),
     );
   }
 }

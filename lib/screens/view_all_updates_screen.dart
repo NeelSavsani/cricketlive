@@ -29,8 +29,12 @@ class _ViewAllUpdatesScreenState extends State<ViewAllUpdatesScreen>
     WidgetsBinding.instance.addObserver(this);
     _refreshNews();
     _timer = Timer.periodic(
-      ApiService.autoRefreshInterval,
-      (_) => _refreshNews(),
+      const Duration(seconds: 30),
+      (_) {
+        if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) {
+          _refreshNews();
+        }
+      },
     );
   }
 

@@ -57,6 +57,7 @@ class NewsDetailScreen extends StatelessWidget {
                           : Image.network(
                               news.image,
                               fit: BoxFit.cover,
+                              cacheWidth: 1080,
                               errorBuilder: (context, error, stackTrace) =>
                                   const ColoredBox(color: Color(0xFFD6D6D6)),
                             ),

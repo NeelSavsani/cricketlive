@@ -54,6 +54,8 @@ class NewsCard extends StatelessWidget {
                     : Image.network(
                         news.image,
                         fit: BoxFit.cover,
+                        cacheWidth: 256,
+                        cacheHeight: 256,
                         errorBuilder: (context, error, stackTrace) =>
                             imagePlaceholder(),
                       ),
