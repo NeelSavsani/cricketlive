@@ -5078,10 +5078,14 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
       );
     }
     if (_squadError) {
-      return Center(
-        child: TextButton(
-          onPressed: _loadSquads,
-          child: const Text('Unable to load squads. Tap to retry.'),
+      return const Center(
+        child: Text(
+          'No data found',
+          style: TextStyle(
+            color: AppColors.secondary,
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+          ),
         ),
       );
     }
@@ -5105,8 +5109,12 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     if (availableSections.isEmpty) {
       return const Center(
         child: Text(
-          'No squad information available.',
-          style: TextStyle(color: AppColors.secondary),
+          'No data found',
+          style: TextStyle(
+            color: AppColors.secondary,
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+          ),
         ),
       );
     }

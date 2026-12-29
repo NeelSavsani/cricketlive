@@ -141,16 +141,14 @@ class _OddsHistoryTabState extends State<OddsHistoryTab> {
       );
     }
     if (widget.hasError && widget.oddsData == null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('Unable to load odds history.'),
-            TextButton(
-              onPressed: widget.onRefresh,
-              child: const Text('Retry'),
-            ),
-          ],
+      return const Center(
+        child: Text(
+          'No data found',
+          style: TextStyle(
+            color: AppColors.secondary,
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+          ),
         ),
       );
     }
@@ -232,12 +230,14 @@ class _OddsHistoryTabState extends State<OddsHistoryTab> {
                       bottom: Radius.circular(AppSpacing.radiusLG),
                     ),
                   ),
-                  child: Center(
+                  child: const Center(
                     child: Text(
-                      _showSessionHistory
-                          ? 'No session history available.'
-                          : 'No odds history available.',
-                      style: AppTypography.secondary,
+                      'No data found',
+                      style: TextStyle(
+                        color: AppColors.secondary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
                 ),

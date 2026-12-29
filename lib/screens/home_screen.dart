@@ -24,7 +24,24 @@ const double _matchListBottomPadding = 0;
 const double _matchCarouselHeight = 209;
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  final bool hasPreloadedData;
+  final Map<String, dynamic>? initialMatchesData;
+  final bool initialMatchesError;
+  final Map<String, dynamic>? initialLiveMatchesData;
+  final bool initialLiveMatchesError;
+  final List<NewsModel>? initialNews;
+  final bool initialNewsError;
+
+  const HomeScreen({
+    super.key,
+    this.hasPreloadedData = false,
+    this.initialMatchesData,
+    this.initialMatchesError = false,
+    this.initialLiveMatchesData,
+    this.initialLiveMatchesError = false,
+    this.initialNews,
+    this.initialNewsError = false,
+  });
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -55,7 +72,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _loadInitialData();
+    if (widget.hasPreloadedData) {
+      _matchesData = widget.initialMatchesData;
+      _matchesError = widget.initialMatchesError;
+      if (_matchesData != null) {
+        _lastMatchesSignature = _matchListSignature(_matchesData!);
+      }
+      _liveMatchesData = widget.initialLiveMatchesData;
+      _liveMatchesError = widget.initialLiveMatchesError;
+      if (_liveMatchesData != null) {
+        _lastLiveMatchesSignature = _matchListSignature(_liveMatchesData!);
+      }
+      _news = widget.initialNews ?? const [];
+      _newsError = widget.initialNewsError;
+      _initialLoading = false;
+    } else {
+      _loadInitialData();
+    }
     // News changes infrequently; refresh every 30s to avoid blocking the UI thread.
     _newsTimer = Timer.periodic(
       const Duration(seconds: 30),
