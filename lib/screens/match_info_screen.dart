@@ -11,6 +11,7 @@ import '../services/api_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../widgets/odds_history_tab.dart';
 
 class MatchInfoScreen extends StatefulWidget {
   final String matchId;
@@ -38,6 +39,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
   Timer? _liveRefreshTimer;
   Timer? _commentaryRefreshTimer;
   Timer? _scorecardRefreshTimer;
+  Timer? _oddsHistoryRefreshTimer;
   String _venueImage = '';
   dynamic _squadData;
   dynamic _playingXiData;
@@ -60,6 +62,10 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
   bool _scorecardRequested = false;
   final Set<String> _expandedScorecardInnings = {};
   bool _scorecardInningInitialized = false;
+  Map<String, dynamic>? _oddsHistoryData;
+  bool _oddsHistoryLoading = false;
+  bool _oddsHistoryError = false;
+  bool _oddsHistoryRequested = false;
   bool _loading = true;
   bool _fetching = false;
   bool _isMuted = false;
@@ -2718,6 +2724,47 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
 
   int get _scorecardTabIndex => _isLive ? 4 : 3;
 
+  int get _oddsHistoryTabIndex => _isLive ? 6 : 5;
+
+  void _startOddsHistoryRefresh() {
+    _loadOddsHistory();
+    if (!_isLive || _oddsHistoryRefreshTimer != null) return;
+    _oddsHistoryRefreshTimer = Timer.periodic(
+      ApiService.autoRefreshInterval,
+      (_) => _loadOddsHistory(force: true),
+    );
+  }
+
+  Future<void> _loadOddsHistory({bool force = false}) async {
+    if (_oddsHistoryLoading || (!force && _oddsHistoryRequested)) return;
+    if (!mounted) return;
+    _oddsHistoryLoading = true;
+    _oddsHistoryRequested = true;
+    if (_oddsHistoryData == null) {
+      setState(() {
+        _oddsHistoryError = false;
+      });
+    }
+    try {
+      final data = await ApiService().fetchOddsHistory(widget.matchId);
+      if (!mounted) return;
+      setState(() {
+        _oddsHistoryData = data;
+        _oddsHistoryError = false;
+        _oddsHistoryLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      _oddsHistoryLoading = false;
+      if (_oddsHistoryData == null) {
+        setState(() {
+          _oddsHistoryError = true;
+        });
+      }
+      debugPrint('Unable to load odds history: $error');
+    }
+  }
+
   void _startScorecardRefresh() {
     _loadScorecard();
     if (!_isLive || _scorecardRefreshTimer != null) return;
@@ -4607,6 +4654,7 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
     _liveRefreshTimer?.cancel();
     _commentaryRefreshTimer?.cancel();
     _scorecardRefreshTimer?.cancel();
+    _oddsHistoryRefreshTimer?.cancel();
     _stopSpeech();
     super.dispose();
   }
@@ -4704,6 +4752,8 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                   onCommentarySelected: _startCommentaryRefresh,
                   scorecardTabIndex: _scorecardTabIndex,
                   onScorecardSelected: _startScorecardRefresh,
+                  oddsHistoryTabIndex: _oddsHistoryTabIndex,
+                  onOddsHistorySelected: _startOddsHistoryRefresh,
                   child: Column(
                     children: [
                       if (!_isLive) _teamHeader(),
@@ -4745,18 +4795,20 @@ class _MatchInfoScreenState extends State<MatchInfoScreen> {
                             _squadTab(),
                             _commentaryTab(),
                             _scorecardTab(),
-                            for (final name in [
-                              'Points table',
-                              'Odds history',
-                            ])
-                              Center(
-                                child: Text(
-                                  '$name is not available for this match.',
-                                  style: const TextStyle(
-                                    color: AppColors.secondary,
-                                  ),
-                                ),
+                            const Center(
+                              child: Text(
+                                'Points table is not available for this match.',
+                                style: TextStyle(color: AppColors.secondary),
                               ),
+                            ),
+                            OddsHistoryTab(
+                              oddsData: _oddsHistoryData,
+                              liveData: _liveData,
+                              matchData: _match,
+                              isLoading: _oddsHistoryLoading,
+                              hasError: _oddsHistoryError,
+                              onRefresh: () => _loadOddsHistory(force: true),
+                            ),
                           ],
                         ),
                       ),
@@ -5257,6 +5309,8 @@ class _SquadTabWatcher extends StatefulWidget {
   final VoidCallback? onCommentarySelected;
   final int? scorecardTabIndex;
   final VoidCallback? onScorecardSelected;
+  final int? oddsHistoryTabIndex;
+  final VoidCallback? onOddsHistorySelected;
   final Widget child;
 
   const _SquadTabWatcher({
@@ -5268,6 +5322,8 @@ class _SquadTabWatcher extends StatefulWidget {
     this.onCommentarySelected,
     this.scorecardTabIndex,
     this.onScorecardSelected,
+    this.oddsHistoryTabIndex,
+    this.onOddsHistorySelected,
     required this.child,
   });
 
@@ -5298,7 +5354,8 @@ class _SquadTabWatcherState extends State<_SquadTabWatcher> {
     if (oldWidget.liveTabIndex != widget.liveTabIndex ||
         oldWidget.squadTabIndex != widget.squadTabIndex ||
         oldWidget.commentaryTabIndex != widget.commentaryTabIndex ||
-        oldWidget.scorecardTabIndex != widget.scorecardTabIndex) {
+        oldWidget.scorecardTabIndex != widget.scorecardTabIndex ||
+        oldWidget.oddsHistoryTabIndex != widget.oddsHistoryTabIndex) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _handleTabChanged();
       });
@@ -5319,6 +5376,10 @@ class _SquadTabWatcherState extends State<_SquadTabWatcher> {
     if (widget.scorecardTabIndex != null &&
         index == widget.scorecardTabIndex) {
       widget.onScorecardSelected?.call();
+    }
+    if (widget.oddsHistoryTabIndex != null &&
+        index == widget.oddsHistoryTabIndex) {
+      widget.onOddsHistorySelected?.call();
     }
   }
 

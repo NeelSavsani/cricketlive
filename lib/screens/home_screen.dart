@@ -1427,15 +1427,30 @@ class MatchCard extends StatelessWidget {
                 child: Row(
                   children: [
                     if (isLive)
-                      LiveStatusBadge(
-                        isStumps: isStumps,
-                        fontSize: 12,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
-                        margin: const EdgeInsets.only(left: 4),
-                      ),
+                      isStumps
+                          ? Align(
+                              alignment: Alignment.centerLeft,
+                              child: LiveStatusBadge(
+                                isStumps: true,
+                                fontSize: 12,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
+                                margin: const EdgeInsets.only(
+                                  left: AppSpacing.sm,
+                                ),
+                              ),
+                            )
+                          : LiveStatusBadge(
+                              isStumps: false,
+                              fontSize: 12,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              margin: const EdgeInsets.only(left: 4),
+                            ),
                     const Spacer(),
                     TextButton(
                       onPressed: () => _openMatch(context, initialTab: 4),

@@ -109,6 +109,19 @@ class ApiService {
     return <String, dynamic>{};
   }
 
+  Future<Map<String, dynamic>> fetchOddsHistory(String matchId) async {
+    final body = _jsonObject(
+      await _client.fetchOddsHistory(_apiKey, _host, matchId),
+    );
+    if (body['status'] != true) {
+      throw Exception(body['msg'] ?? 'Failed to load odds history');
+    }
+    final data = body['data'];
+    if (data is Map<String, dynamic>) return data;
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return <String, dynamic>{};
+  }
+
   Future<Map<String, dynamic>> fetchVenueDetail(String venueId) async {
     final body = _jsonObject(
       await _client.fetchVenueDetail(_apiKey, _host, venueId),
