@@ -731,9 +731,9 @@ class _CarouselDotIndicator extends StatelessWidget {
   });
 
   static const int _maxVisibleDots = 5;
-  static const double _activeSize = 12;
-  static const double _adjacentSize = 9;
-  static const double _outerSize = 5;
+  static const double _activeSize = 10;
+  static const double _adjacentSize = 8;
+  static const double _outerSize = 4;
 
   @override
   Widget build(BuildContext context) {
